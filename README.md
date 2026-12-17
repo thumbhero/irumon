@@ -1,0 +1,82 @@
+# いるもん
+
+日常に隠れている顔を見つけて、キャラクターにするサービス。
+
+拍一張照片 → Claude 找出照片裡「像臉的東西」，幫它取名字、寫個性 → 圖片生成模型把它做成公仔風的角色。
+
+## 運作方式
+
+```
+手機瀏覽器（app/page.tsx）
+  │ 照片在瀏覽器端縮成 1024px JPEG
+  ▼
+POST /api/analyze（app/api/analyze/route.ts）
+  │ Claude 看圖 → 物件、材質、哪些部位是五官、角色概念、日文名字/個性/口頭禪
+  ▼
+POST /api/generate（app/api/generate/route.ts）
+  │ lib/prompts.ts 組 prompt ＋ 原照片當參考圖
+  │ → Gemini 或 OpenAI 的圖片模型
+  ▼
+顯示、保存、分享
+```
+
+- 「仕上げ」可以切換：フィギュア／ソフビ／ぬいぐるみ／クレイ
+- 「別のキャラにする」：同一張照片，換體型和姿勢再生成一次（不重新分析）
+- prompt 原則：保留物件的身分、材質、當五官的部位；形狀和配置自由發揮
+
+## 需要準備的 API key
+
+| 用途 | 服務 | 環境變數 |
+|---|---|---|
+| 看圖分析 | Anthropic（Claude） | `ANTHROPIC_API_KEY` |
+| 圖片生成（擇一） | Google Gemini | `GEMINI_API_KEY` ＋ `IMAGE_PROVIDER=gemini` |
+| | OpenAI | `OPENAI_API_KEY` ＋ `IMAGE_PROVIDER=openai` |
+
+模型名稱都可以用環境變數換，詳見 `.env.example`。圖片模型更新很快，部署前請到各家官方文件確認當下可用的模型名稱。
+
+## 本機執行
+
+```bash
+npm install
+cp .env.example .env.local   # 填入 API key
+npm run dev                  # http://localhost:3000
+```
+
+手機測試：同一個 Wi-Fi 下，用手機打開 `http://<電腦的IP>:3000`。
+
+## 部署到 Vercel
+
+1. 把這個資料夾推到 GitHub（`.env.local` 不要推，`.gitignore` 已經排除）。
+2. 在 Vercel「Add New → Project」匯入這個 repo，Framework 會自動偵測為 Next.js。
+3. 在「Environment Variables」填入 `.env.example` 裡的變數。
+4. Deploy。完成後就有一個任何人都能打開的網址。
+
+注意：圖片生成通常要 10–40 秒。`/api/generate` 設了 `maxDuration = 120`，Vercel 免費方案的函式執行時間上限可能比這短，如果常常逾時，請到 Vercel 的方案說明確認上限，或改用付費方案。
+
+## 公開之前（很重要）
+
+每生成一張圖都會花你的 API 費用，網址外流就可能被刷爆。
+
+- **`ACCESS_CODE`**：設定後，只有在頁面上輸入這組代碼的人才能使用。測試期間強烈建議設定。
+- **`RATE_LIMIT_PER_HOUR`**：每個 IP 每小時的次數上限。這是存在單一伺服器記憶體裡的簡易版，serverless 環境下每個實例各自計算，只能當減速帶。正式上線請換成共用儲存（例如 Upstash Redis）。
+- **在各家 API 後台設定每月預算上限**，這是最後一道保險。
+- **人臉**：預設拒絕真人臉的照片（`ALLOW_HUMAN_FACES=false`），避免有人拿別人的照片亂做。服務概念是「モノの中の顔」，也比較一致。
+
+## 檔案說明
+
+| 檔案 | 內容 |
+|---|---|
+| `app/page.tsx` | 前端畫面（日文介面） |
+| `app/api/analyze/route.ts` | 呼叫 Claude 分析照片 |
+| `app/api/generate/route.ts` | 組 prompt、呼叫圖片模型 |
+| `lib/prompts.ts` | 分析用 prompt、生成用 prompt、仕上げ的定義 |
+| `lib/providers.ts` | Anthropic / Gemini / OpenAI 的 API 呼叫（純 fetch，沒用 SDK） |
+| `lib/guard.ts` | 存取代碼、簡易流量限制、圖片大小檢查 |
+
+想調整角色風格，主要改 `lib/prompts.ts` 的 `FINISHES` 和 `buildCharacterPrompt`。
+
+## 已知限制 / 下一步
+
+- 生成結果沒有存起來，重新整理就會消失。要做圖鑑或分享頁的話，需要加儲存空間（例如 Vercel Blob、S3）和資料庫。
+- 流量限制是簡易版（見上方）。
+- 還沒有接帳號系統或付費機制。
