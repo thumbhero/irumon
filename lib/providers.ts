@@ -4,9 +4,29 @@
 type Img = { b64: string; mime: string };
 
 function need(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`環境変数 ${name} が設定されていません`);
+  const v = (process.env[name] || "").trim();
+  if (!v) throw new UpstreamError(`環境変数 ${name} が未設定`, `${name} が設定されていません`);
   return v;
+}
+
+// Error with a short, secret-free reason that is safe to show in the UI.
+export class UpstreamError extends Error {
+  constructor(public reason: string, message?: string) {
+    super(message || reason);
+  }
+}
+
+async function fail(service: string, res: Response): Promise<never> {
+  const text = await res.text();
+  let detail = "";
+  try {
+    const j = JSON.parse(text);
+    detail = j?.error?.type || j?.error?.status || j?.error?.code || "";
+    const msg = j?.error?.message;
+    if (typeof msg === "string") detail = `${detail} ${msg}`.trim();
+  } catch {}
+  detail = detail.replace(/(sk|AIza)[-_A-Za-z0-9]{8,}/g, "***").slice(0, 160);
+  throw new UpstreamError(`${service} ${res.status}${detail ? ": " + detail : ""}`, `${service} ${res.status}: ${text.slice(0, 300)}`);
 }
 
 export async function analyzeWithClaude(img: Img, prompt: string): Promise<string> {
@@ -31,7 +51,7 @@ export async function analyzeWithClaude(img: Img, prompt: string): Promise<strin
       ],
     }),
   });
-  if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) await fail("Anthropic", res);
   const j = await res.json();
   return (j.content || [])
     .filter((c: { type: string }) => c.type === "text")
@@ -57,14 +77,14 @@ async function geminiImage(img: Img, prompt: string): Promise<Img> {
       }),
     },
   );
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) await fail("Gemini", res);
   const j = await res.json();
   const parts = j.candidates?.[0]?.content?.parts || [];
   for (const p of parts) {
     const d = p.inlineData || p.inline_data;
     if (d?.data) return { b64: d.data, mime: d.mimeType || d.mime_type || "image/png" };
   }
-  throw new Error("Gemini が画像を返しませんでした（安全フィルターの可能性があります）");
+  throw new UpstreamError("Gemini: 画像なし（安全フィルターの可能性）", `Gemini returned no image: ${JSON.stringify(j).slice(0, 300)}`);
 }
 
 async function openaiImage(img: Img, prompt: string): Promise<Img> {
@@ -82,10 +102,10 @@ async function openaiImage(img: Img, prompt: string): Promise<Img> {
     headers: { Authorization: `Bearer ${need("OPENAI_API_KEY")}` },
     body: form,
   });
-  if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) await fail("OpenAI", res);
   const j = await res.json();
   const b64 = j.data?.[0]?.b64_json;
-  if (!b64) throw new Error("OpenAI が画像を返しませんでした");
+  if (!b64) throw new UpstreamError("OpenAI: 画像なし");
   return { b64, mime: "image/png" };
 }
 

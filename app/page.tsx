@@ -39,7 +39,7 @@ export default function Page() {
       body: JSON.stringify(body),
     });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error || "エラーが発生しました");
+    if (!res.ok) throw new Error((j.error || "エラーが発生しました") + (j.detail ? `\n（${j.detail}）` : ""));
     return j as T;
   }
 
@@ -139,7 +139,7 @@ export default function Page() {
               )}
               {step && <div className="busy"><span className="dots">{busyText}</span></div>}
             </div>
-            {error && <p className="err" role="alert">{error}</p>}
+            {error && <p className="err" role="alert" style={{ whiteSpace: "pre-line" }}>{error}</p>}
             <div className="row">
               <button className="accent" disabled={!analysis || !!step} onClick={() => generate(photo, analysis, finish, true)}>
                 別のキャラにする
