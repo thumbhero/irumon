@@ -95,25 +95,6 @@ export function buildCharacterPrompt(a: Analysis, finish: Finish, variation: boo
   ].join(" ");
 }
 
-// Second pass: put the finished toy back into the original photo as if it were really there.
-export function buildCompositePrompt(a: Analysis) {
-  return [
-    `The first image is a real photo. The second image is a small collectible toy character that was designed from the ${a.objectEn} in that photo.`,
-    `Edit the FIRST photo so that this exact toy (same shape, colors, face and finish as in the second image) appears physically present in the scene, as if someone placed a real toy there and took the picture.`,
-    `Place it next to or in front of the ${a.objectEn}, standing on a plausible surface, at a believable small toy size, so the original object stays clearly visible.`,
-    `Match the photo's perspective, lighting direction, color temperature, depth of field and grain; add a natural contact shadow and subtle reflections where appropriate.`,
-    `Keep everything else in the photo unchanged. Do not add any text, frames, stickers or watermarks.`,
-  ].join(" ");
-}
-
-const RATIOS: [string, number][] = [["1:1", 1], ["4:5", 0.8], ["3:4", 0.75], ["2:3", 2 / 3], ["9:16", 9 / 16], ["5:4", 1.25], ["4:3", 4 / 3], ["3:2", 1.5], ["16:9", 16 / 9]];
-export function closestRatio(w: number, h: number): string {
-  const r = w / h;
-  let best = RATIOS[0];
-  for (const x of RATIOS) if (Math.abs(Math.log(x[1] / r)) < Math.abs(Math.log(best[1] / r))) best = x;
-  return best[0];
-}
-
 export function parseAnalysis(text: string): Analysis {
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("no JSON in model output");
@@ -133,3 +114,4 @@ export function parseAnalysis(text: string): Analysis {
     mood: s(r.mood, "happy"),
   };
 }
+
