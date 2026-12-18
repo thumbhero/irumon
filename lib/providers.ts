@@ -59,24 +59,34 @@ export async function analyzeWithClaude(img: Img, prompt: string): Promise<strin
     .join("");
 }
 
-async function geminiImage(img: Img, prompt: string): Promise<Img> {
+export type ImageOpts = { aspectRatio?: string };
+
+async function geminiCall(imgs: Img[], prompt: string, opts: ImageOpts, withAspect: boolean) {
   const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": need("GEMINI_API_KEY") },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ inline_data: { mime_type: img.mime, data: img.b64 } }, { text: prompt }],
-          },
-        ],
-        generationConfig: { responseModalities: ["IMAGE"] },
-      }),
-    },
-  );
+  const generationConfig: Record<string, unknown> = { responseModalities: ["IMAGE"] };
+  if (withAspect && opts.aspectRatio) generationConfig.imageConfig = { aspectRatio: opts.aspectRatio };
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": need("GEMINI_API_KEY") },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            ...imgs.map((i) => ({ inline_data: { mime_type: i.mime, data: i.b64 } })),
+            { text: prompt },
+          ],
+        },
+      ],
+      generationConfig,
+    }),
+  });
+}
+
+async function geminiImage(imgs: Img[], prompt: string, opts: ImageOpts): Promise<Img> {
+  let res = await geminiCall(imgs, prompt, opts, true);
+  // Some models reject imageConfig; retry once without it.
+  if (res.status === 400 && opts.aspectRatio) res = await geminiCall(imgs, prompt, opts, false);
   if (!res.ok) await fail("Gemini", res);
   const j = await res.json();
   const parts = j.candidates?.[0]?.content?.parts || [];
@@ -87,15 +97,15 @@ async function geminiImage(img: Img, prompt: string): Promise<Img> {
   throw new UpstreamError("Gemini: 画像なし（安全フィルターの可能性）", `Gemini returned no image: ${JSON.stringify(j).slice(0, 300)}`);
 }
 
-async function openaiImage(img: Img, prompt: string): Promise<Img> {
+const OPENAI_SIZES: Record<string, string> = { "1:1": "1024x1024", "2:3": "1024x1536", "3:4": "1024x1536", "4:5": "1024x1536", "9:16": "1024x1536", "3:2": "1536x1024", "4:3": "1536x1024", "5:4": "1536x1024", "16:9": "1536x1024" };
+
+async function openaiImage(imgs: Img[], prompt: string, opts: ImageOpts): Promise<Img> {
   const form = new FormData();
   form.append("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-flare");
   form.append("prompt", prompt);
-  form.append("size", "1024x1024");
-  form.append(
-    "image[]",
-    new Blob([Buffer.from(img.b64, "base64")], { type: img.mime }),
-    "reference.jpg",
+  form.append("size", OPENAI_SIZES[opts.aspectRatio || "1:1"] || "1024x1024");
+  imgs.forEach((img, i) =>
+    form.append("image[]", new Blob([Buffer.from(img.b64, "base64")], { type: img.mime }), `ref${i}.png`),
   );
   const res = await fetch("https://api.openai.com/v1/images/edits", {
     method: "POST",
@@ -109,7 +119,8 @@ async function openaiImage(img: Img, prompt: string): Promise<Img> {
   return { b64, mime: "image/png" };
 }
 
-export async function generateImage(img: Img, prompt: string): Promise<Img> {
+export async function generateImage(imgs: Img | Img[], prompt: string, opts: ImageOpts = {}): Promise<Img> {
+  const list = Array.isArray(imgs) ? imgs : [imgs];
   const p = (process.env.IMAGE_PROVIDER || "gemini").toLowerCase();
-  return p === "openai" ? openaiImage(img, prompt) : geminiImage(img, prompt);
+  return p === "openai" ? openaiImage(list, prompt, opts) : geminiImage(list, prompt, opts);
 }

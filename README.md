@@ -24,6 +24,14 @@ POST /api/generate（app/api/generate/route.ts）
 - 「別のキャラにする」：同一張照片，換體型和姿勢再生成一次（不重新分析）
 - prompt 原則：保留物件的身分、材質、當五官的部位；形狀和配置自由發揮
 
+## 照片合成與需求調查
+
+- **照片合成**（`/api/composite`）：生成角色之後，會自動再呼叫一次圖片模型，把角色放回原照片裡，畫面上可以用滑桿比較前後，也能存成「発見カード」。每張多花一次生成的費用。
+- **需求調查**（`/api/interest`）：使用者可以選想要的實體商品（ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換），email 可填可不填。
+  - 沒有設定儲存空間時，只會寫進 Vercel 的 Logs（搜尋 `IRUMON_INTEREST`）。
+  - 要長期保存：在 Vercel 專案的 Storage（或 Marketplace）加入 Upstash Redis，環境變數會自動加上。
+  - 看統計：設定 `ADMIN_CODE`，打開 `/api/interest?code=<ADMIN_CODE>`。
+
 ## 需要準備的 API key
 
 | 用途 | 服務 | 環境變數 |

@@ -74,3 +74,21 @@ input[type="password"], input[type="text"] {
   font: 16px "Noto Sans JP", system-ui, sans-serif; min-height: 48px; padding: 0 14px;
   border-radius: 12px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); width: 100%;
 }
+
+/* 3. composite + before/after */
+.found, .want { margin-top: 24px; }
+.compare { position: relative; width: 100%; border-radius: 16px; overflow: hidden; background: #f4f2ee; }
+.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.divider { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); pointer-events: none; }
+.badge {
+  position: absolute; top: 12px; left: 12px; background: var(--band); color: #1b1813;
+  font-weight: 900; font-size: 15px; padding: 6px 14px; border-radius: 999px;
+}
+.slider { width: 100%; margin-top: 12px; height: 44px; accent-color: var(--acc); }
+.slider-labels { display: flex; justify-content: space-between; color: var(--mut); font-size: 13px; font-weight: 700; }
+
+/* 4. demand survey */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 44px; font-size: 15px; }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.thanks { font-weight: 700; font-size: 18px; margin: 4px 0; }
