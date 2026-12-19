@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
-import { captureVideo, cropForGallery, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
+import { captureVideo, cropForGallery, cutoutWhite, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
 import { GoodsSection } from "@/components/Goods";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
 
@@ -14,8 +14,8 @@ type Mine = { id: string; name: string; object: string; toy: string; at: string 
 
 // Characters made so far, shown until the gallery has entries of its own.
 const EXAMPLES = [
-  { name: "ジュウエンくん", object: "10円玉と強粘着ふせん", photo: "/examples/coins-photo.jpg", toy: "/examples/coins-plush.jpg", finish: "ぬいぐるみ" },
-  { name: "バナナ箱のハコ太", object: "バナナの段ボール箱", photo: "/examples/banana-photo.jpg", toy: "/examples/banana-figure.jpg", finish: "フィギュア" },
+  { name: "ジュウエンくん", object: "10円玉と強粘着ふせん", photo: "/examples/coins-photo.jpg", toy: "/examples/coins-plush.jpg", cut: "/examples/coins-plush-cut.png", finish: "ぬいぐるみ" },
+  { name: "バナナ箱のハコ太", object: "バナナの段ボール箱", photo: "/examples/banana-photo.jpg", toy: "/examples/banana-figure.jpg", cut: "/examples/banana-figure-cut.png", finish: "フィギュア" },
 ];
 
 const TABS: { id: Tab; label: string; Icon: typeof CameraIcon }[] = [
@@ -50,6 +50,7 @@ export default function Page() {
   const [posted, setPosted] = useState<"idle" | "sending" | "done">("idle");
   const [postError, setPostError] = useState("");
   const [crop, setCrop] = useState<GalleryCrop | null>(null);
+  const [resultCut, setResultCut] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [canShare, setCanShare] = useState(false);
   const [clearArm, setClearArm] = useState(false);
@@ -229,6 +230,11 @@ export default function Page() {
     setCrop(null);
     if (photo && analysis && result) cropForGallery(photo, analysis).then(setCrop).catch(() => setCrop(null));
   }, [photo, analysis, result]);
+
+  useEffect(() => {
+    setResultCut(null);
+    if (result) cutoutWhite(result).then(setResultCut).catch(() => setResultCut(null));
+  }, [result]);
 
   const blocked = !!crop?.inside.some((r) => BLOCKING_RISKS.includes(r.type));
   const warnings = crop?.warnings || [];
@@ -414,7 +420,9 @@ export default function Page() {
               title={isMine ? `${analysis!.name}を、実物で連れて帰る？` : "見つけたいるモンを、実物で連れて帰る？"}
               lead={isMine ? "あなたのキャラでプレビューしています。ほしいものを選んでください（いくつでも）。" : "撮ると、ここがあなたのキャラに変わります。いまは準備中で、人気のものから作ります。"}
               img={(i) => (isMine ? result! : EXAMPLES[i % EXAMPLES.length].toy)}
+              cut={(i) => (isMine ? resultCut || result! : EXAMPLES[i % EXAMPLES.length].cut)}
               name={(i) => (isMine ? analysis!.name : EXAMPLES[i % EXAMPLES.length].name)}
+              friend={isMine ? EXAMPLES[0].toy : EXAMPLES[1].toy}
               onSend={sendWants}
             />
           </>

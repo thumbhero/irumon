@@ -251,3 +251,6 @@ button:focus:not(:focus-visible) { outline: none; }
 .round, .tabs button, .chips button, .good, .btn, button { transition: transform .08s ease; }
 .round:active:not([disabled]), .tabs button:active, .chips button:active:not([disabled]),
 .good:active, .btn:active, .row button:active:not([disabled]) { transform: scale(.95); }
+
+/* lifestyle scenes */
+.pv svg { width: 100%; height: 100%; display: block; }

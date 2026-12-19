@@ -1,72 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Scene } from "@/components/Scenes";
 
 export const GOODS = [
-  { id: "sticker", label: "ステッカー", note: "スマホやPCに。いちばん気軽な一枚" },
-  { id: "acrylic", label: "アクリルスタンド", note: "見つけた場所に置いて、もう一度撮れる" },
-  { id: "plush", label: "ぬいぐるみ", note: "世界に一体だけの、あなたの発見" },
-  { id: "kit", label: "手づくりキット", note: "布とわたと型紙。自分の手で連れて帰る" },
-  { id: "trade", label: "交換カード", note: "友だちと見せ合って、図鑑をうめよう" },
+  { id: "sticker", label: "ステッカー", note: "PCや水筒に貼って、毎日いっしょに" },
+  { id: "acrylic", label: "アクリルスタンド", note: "机の上に。見つけた場所にも連れていける" },
+  { id: "plush", label: "ぬいぐるみ", note: "ベッドやソファで、ぎゅっとできる" },
+  { id: "kit", label: "手づくりキット", note: "親子で、布とわたから手づくり" },
+  { id: "trade", label: "交換カード", note: "友だちと交換して、図鑑をうめよう" },
 ] as const;
-
-export function GoodsPreview({ id, img, name }: { id: string; img: string; name: string }) {
-  if (id === "sticker")
-    return (
-      <div className="pv pv-sticker">
-        <div className="sticker"><img src={img} alt="" /></div>
-      </div>
-    );
-  if (id === "acrylic")
-    return (
-      <div className="pv pv-acrylic">
-        <div className="acrylic"><img src={img} alt="" /></div>
-        <div className="acrylic-base" />
-      </div>
-    );
-  if (id === "plush")
-    return (
-      <div className="pv pv-plush">
-        <img src={img} alt="" />
-        <span className="plush-tag">{name}</span>
-      </div>
-    );
-  if (id === "kit")
-    return (
-      <div className="pv pv-kit">
-        <div className="kit-box">
-          <span className="kit-label">いるモン<br />手づくりキット</span>
-          <img src={img} alt="" />
-          <span className="kit-sub">型紙・布・わた入り</span>
-        </div>
-      </div>
-    );
-  return (
-    <div className="pv pv-card">
-      <div className="tcard">
-        <span className="tcard-no">No.001</span>
-        <img src={img} alt="" />
-        <span className="tcard-name">{name}</span>
-      </div>
-    </div>
-  );
-}
-
 
 // "Take it home as a real thing?" — product previews plus a demand survey.
 export function GoodsSection({
-  title, lead, img, name, onSend,
+  title, lead, img, cut, name, friend, onSend,
 }: {
   title: string;
   lead: string;
   img: (i: number) => string;
+  cut: (i: number) => string;
   name: (i: number) => string;
+  friend: string;
   onSend: (options: string[], email: string) => Promise<void>;
 }) {
   const [wants, setWants] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState("");
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
 
   async function send() {
     if (wants.length === 0) return;
@@ -91,7 +52,7 @@ export function GoodsSection({
           return (
             <button key={g.id} className="good" aria-pressed={on}
               onClick={() => setWants((v) => (on ? v.filter((x) => x !== g.id) : [...v, g.id]))}>
-              <GoodsPreview id={g.id} img={img(i)} name={name(i)} />
+              <div className="pv"><Scene id={g.id} img={img(i)} cut={cut(i)} name={name(i)} friend={friend} uid={`${uid}${i}`} /></div>
               <span className="good-label">{g.label}</span>
               <span className="good-note">{g.note}</span>
               <span className="good-want">{on ? "✓ ほしい" : "ほしい"}</span>

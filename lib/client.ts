@@ -167,3 +167,61 @@ export async function maskLogos(p: Photo, a: Analysis): Promise<Photo> {
   }
   return fromCanvas(c);
 }
+
+// Make the studio background of a generated character transparent, so it can sit inside a scene.
+// Region-grows from the border through light, low-saturation pixels that change smoothly
+// (handles white, light-grey gradients and soft floor shadows), then feathers the edge.
+export async function cutoutWhite(src: string, size = 512): Promise<string> {
+  const img = await loadImage(src);
+  const k = Math.min(1, size / Math.max(img.width, img.height));
+  const W = Math.max(1, Math.round(img.width * k)), H = Math.max(1, Math.round(img.height * k));
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H), p = d.data;
+  const light = (q: number) => {
+    const i = q * 4, r = p[i], gg = p[i + 1], b = p[i + 2];
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    return mn > 170 && mx - mn < 28;
+  };
+  const near = (q1: number, q2: number) => {
+    const i = q1 * 4, j = q2 * 4;
+    return Math.max(Math.abs(p[i] - p[j]), Math.abs(p[i + 1] - p[j + 1]), Math.abs(p[i + 2] - p[j + 2])) < 10;
+  };
+  const seen = new Uint8Array(W * H), stack: number[] = [];
+  const seed = (q: number) => { if (light(q)) stack.push(q, q); };
+  for (let x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+  while (stack.length) {
+    const from = stack.pop()!, q = stack.pop()!;
+    if (seen[q] || !light(q) || !near(q, from)) continue;
+    seen[q] = 1;
+    const x = q % W, y = (q / W) | 0;
+    if (x > 0) stack.push(q - 1, q);
+    if (x < W - 1) stack.push(q + 1, q);
+    if (y > 0) stack.push(q - W, q);
+    if (y < H - 1) stack.push(q + W, q);
+  }
+  for (let q = 0; q < W * H; q++) {
+    if (seen[q]) { p[q * 4 + 3] = 0; continue; }
+    const x = q % W, y = (q / W) | 0;
+    const nb = (x > 0 && seen[q - 1]) || (x < W - 1 && seen[q + 1]) || (y > 0 && seen[q - W]) || (y < H - 1 && seen[q + W]);
+    if (nb) p[q * 4 + 3] = 150;
+  }
+  g.putImageData(d, 0, 0);
+  // crop to the solid part (ignore stray specks)
+  const rowN = new Array(H).fill(0), colN = new Array(W).fill(0);
+  for (let q = 0; q < W * H; q++) if (p[q * 4 + 3] > 200) { rowN[(q / W) | 0]++; colN[q % W]++; }
+  const ys = rowN.map((n, i) => (n > 3 ? i : -1)).filter((i) => i >= 0);
+  const xs = colN.map((n, i) => (n > 3 ? i : -1)).filter((i) => i >= 0);
+  if (!ys.length || !xs.length) return c.toDataURL("image/png");
+  const x0 = Math.max(0, xs[0] - 2), y0 = Math.max(0, ys[0] - 2);
+  const x1 = Math.min(W, xs[xs.length - 1] + 3), y1 = Math.min(H, ys[ys.length - 1] + 3);
+  const o = document.createElement("canvas");
+  o.width = x1 - x0;
+  o.height = y1 - y0;
+  o.getContext("2d")!.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL("image/png");
+}
