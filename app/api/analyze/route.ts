@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { ANALYZE_PROMPT, parseAnalysis } from "@/lib/prompts";
 import { analyzeWithClaude, UpstreamError } from "@/lib/providers";
-import { checkRequest, readImage } from "@/lib/guard";
+import { LOGIN_REQUIRED, checkRequest, readImage } from "@/lib/guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const denied = await checkRequest(req);
-  if (denied) return NextResponse.json({ error: denied }, { status: 429 });
+  if (denied) return NextResponse.json({ error: denied, login: denied === LOGIN_REQUIRED }, { status: denied === LOGIN_REQUIRED ? 401 : 429 });
 
   const img = readImage(await req.json().catch(() => null));
   if (!img) return NextResponse.json({ error: "画像が読み取れませんでした" }, { status: 400 });

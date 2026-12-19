@@ -227,8 +227,11 @@ export default function Page() {
     }
   }
 
+  const needLogin = !!account?.loginAvailable && !account.user;
+
   function shutter() {
     if (step) return;
+    if (needLogin) { setError("キャラをつくるには、保護者の方の LINEログインが必要です"); return; }
     if (photo) { // start over
       seq.current++;
       setPhoto(null); setAnalysis(null); setResult(null); setError("");
@@ -440,6 +443,12 @@ export default function Page() {
             <p>カメラを準備しています…</p>
           ) : cam === "denied" || cam === "unsupported" ? (
             <p>カメラが使えないみたい。<br />左下のボタンからアルバムの写真を選んでね。</p>
+          ) : needLogin ? (
+            <div className="vf-login">
+              <p>身のまわりに隠れている<br />「顔」をさがそう！</p>
+              <a className="btn line-btn" href="/api/auth/line">LINEでログイン</a>
+              <small>保護者の方がログインすると<br />キャラを つくれるよ</small>
+            </div>
           ) : (
             <p>身のまわりに隠れている<br />「顔」をさがそう！<br /><span className="vf-hint">下のボタンでカメラをひらこう</span></p>
           )}
@@ -463,8 +472,8 @@ export default function Page() {
 
   const controls = (
     <div className="controls">
-      <button className="round" aria-label="アルバムから選ぶ" onClick={() => fileRef.current?.click()} disabled={!!step}><ImageIcon /></button>
-      <button className={`shutter${!photo && cam !== "on" && !step ? " invite" : ""}`}
+      <button className="round" aria-label="アルバムから選ぶ" onClick={() => (needLogin ? setError("キャラをつくるには、保護者の方の LINEログインが必要です") : fileRef.current?.click())} disabled={!!step}><ImageIcon /></button>
+      <button className={`shutter${!photo && cam !== "on" && !step && !needLogin ? " invite" : ""}`}
         aria-label={photo ? "もう一度さがす" : cam === "on" ? "撮影する" : cam === "denied" || cam === "unsupported" ? "アルバムから選ぶ" : "カメラをひらく"}
         onClick={shutter} disabled={!!step || cam === "starting"}>
         <span>{photo && !step ? <FlipIcon size={30} /> : <CameraIcon size={34} />}</span>
@@ -620,7 +629,7 @@ export default function Page() {
               ) : account?.loginAvailable ? (
                 <>
                   <h2>保護者の方へ</h2>
-                  <p className="hint" style={{ marginTop: 0 }}>LINEでログインすると、キャラとレベルが ほかのスマホでも使えて、アクセスコードも いらなくなります。LINEからは 名前やメールは 受け取りません。</p>
+                  <p className="hint" style={{ marginTop: 0 }}>キャラをつくるには、保護者の方の LINEログインが必要です。キャラとレベルは ほかのスマホでも使えます。LINEからは 名前やメールは 受け取りません。</p>
                   <a className="btn line-btn" href="/api/auth/line">LINEでログイン（保護者）</a>
                   <p className="hint"><a href="/privacy">プライバシーについて</a></p>
                 </>
@@ -678,8 +687,8 @@ export default function Page() {
             </section>
             <section className="card">
               <h2>せってい</h2>
-              {account?.user ? (
-                <p className="hint">ログイン中は アクセスコードは いりません。</p>
+              {account?.loginAvailable ? (
+                <p className="hint">{account.user ? "ログイン中です。" : "キャラをつくるには、上の「LINEでログイン」から保護者の方がログインしてください。"}</p>
               ) : (
                 <>
                   <label className="hint" htmlFor="code2">アクセスコード</label>

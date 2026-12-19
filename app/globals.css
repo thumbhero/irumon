@@ -410,3 +410,7 @@ button.danger { color: #c43d22; border-color: #e8b3a6; }
 .prose h3 { margin: 18px 0 4px; font-size: 17px; }
 .prose p, .prose li { line-height: 1.75; }
 .prose ul { padding-left: 20px; margin: 0; }
+.vf-login { display: grid; gap: 12px; justify-items: center; padding: 0 18px; }
+.vf-login p { margin: 0; }
+.vf-login .line-btn { width: auto; padding-inline: 28px; white-space: nowrap; pointer-events: auto; }
+.vf-login small { font-size: 12px; line-height: 1.6; font-weight: 700; color: #4d6d6b; }

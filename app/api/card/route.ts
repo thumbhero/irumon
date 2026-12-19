@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
-import { checkRequest, readImage } from "@/lib/guard";
+import { LOGIN_REQUIRED, checkRequest, readImage } from "@/lib/guard";
 import { addCard, getCard, hasStore } from "@/lib/store";
 import { hasMedia, saveImage } from "@/lib/media";
 import { stripB64 } from "@/lib/metadata";
@@ -17,7 +17,7 @@ const CARD_ID = /^[A-Za-z0-9]{10}$/;
 export async function POST(req: Request) {
   if (!hasStore() || !hasMedia()) return NextResponse.json({ error: "カードはまだ準備中です" }, { status: 503 });
   const denied = await checkRequest(req);
-  if (denied) return NextResponse.json({ error: denied }, { status: 429 });
+  if (denied) return NextResponse.json({ error: denied, login: denied === LOGIN_REQUIRED }, { status: denied === LOGIN_REQUIRED ? 401 : 429 });
   const body = await req.json().catch(() => null);
   const toy = readImage({ image: body?.toy, mime: "image/jpeg" });
   const name = str(body?.name, 30);

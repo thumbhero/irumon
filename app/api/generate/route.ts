@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { buildCharacterPrompt, isFinish, type Analysis } from "@/lib/prompts";
 import { generateImage, UpstreamError } from "@/lib/providers";
-import { checkRequest, countGeneration, readImage } from "@/lib/guard";
+import { LOGIN_REQUIRED, checkRequest, countGeneration, readImage } from "@/lib/guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
   const denied = await checkRequest(req, { costly: true });
-  if (denied) return NextResponse.json({ error: denied }, { status: 429 });
+  if (denied) return NextResponse.json({ error: denied, login: denied === LOGIN_REQUIRED }, { status: denied === LOGIN_REQUIRED ? 401 : 429 });
 
   const body = await req.json().catch(() => null);
   const img = readImage(body);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkRequest, readImage } from "@/lib/guard";
+import { LOGIN_REQUIRED, checkRequest, readImage } from "@/lib/guard";
 import { hasStore, addEntry } from "@/lib/store";
 import { hasMedia, saveImage } from "@/lib/media";
 import { BLOCKING_RISKS, RISK_TYPES, parseRisks } from "@/lib/prompts";
@@ -17,7 +17,7 @@ const types = (v: unknown) =>
 export async function POST(req: Request) {
   if (!hasStore() || !hasMedia()) return NextResponse.json({ error: "図鑑はまだ準備中です" }, { status: 503 });
   const denied = await checkRequest(req);
-  if (denied) return NextResponse.json({ error: denied }, { status: 429 });
+  if (denied) return NextResponse.json({ error: denied, login: denied === LOGIN_REQUIRED }, { status: denied === LOGIN_REQUIRED ? 401 : 429 });
 
   const body = await req.json().catch(() => null);
   const photo = readImage({ image: body?.photo, mime: "image/jpeg" });

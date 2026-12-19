@@ -6,20 +6,27 @@
 
 const hits = new Map<string, number[]>();
 
-import { readSession } from "@/lib/session";
+import { authReady, readSession } from "@/lib/session";
 import { hasStore, quotaToday, useQuota } from "@/lib/store";
 
 export const dailyLimit = () => Number(process.env.DAILY_LIMIT_PER_USER || 10);
 
-// Signed-in parents skip the access code. `costly` marks a character generation, which
-// counts toward the account's daily limit.
-export async function checkRequest(req: Request, opts: { costly?: boolean } = {}): Promise<string | null> {
-  const uid = readSession(req);
-  if (uid && hasStore()) {
+export const LOGIN_REQUIRED = "保護者の方のLINEログインが必要です";
+
+// Once LINE login is set up, making characters requires a signed-in parent (no access code).
+// Before that, the old ACCESS_CODE check applies. `open` skips both (e.g. the goods survey).
+// `costly` marks a character generation, which counts toward the account's daily limit.
+export async function checkRequest(req: Request, opts: { costly?: boolean; open?: boolean } = {}): Promise<string | null> {
+  const uid = hasStore() ? readSession(req) : null;
+  if (opts.open) {
+    // no sign-in or code needed; rate limit below still applies
+  } else if (uid) {
     if (opts.costly && (await quotaToday(uid)) >= dailyLimit()) return `きょうは ${dailyLimit()} 体まで。また あした あそぼう`;
+  } else if (authReady() && hasStore()) {
+    return LOGIN_REQUIRED;
   } else {
     const code = process.env.ACCESS_CODE;
-    if (code && req.headers.get("x-access-code") !== code) return "アクセスコードが違います（保護者の方がLINEでログインすると不要になります）";
+    if (code && req.headers.get("x-access-code") !== code) return "アクセスコードが違います";
   }
 
   const limit = Number(process.env.RATE_LIMIT_PER_HOUR || 30);
