@@ -27,7 +27,10 @@ POST /api/generate（app/api/generate/route.ts）
 
 ## 實物商品預覽與需求調查
 
-- **實物商品預覽**：頁面下方一直顯示ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換カード的預覽。預設用 `public/examples/` 的範例角色，使用者生成後換成他的角色（純前端 CSS，不花 API 費用）。
+- **實物商品預覽**：頁面下方顯示ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換カード的**見本照片**，所有人看到的都一樣（不會每個使用者都生成）。
+  - 見本照片在 `/admin` 的「生活シーン」區按「作る」生成：用 Gemini 與 `public/examples/` 的兩隻範例角色，各生成一張寫實生活照（筆電、書桌、客廳沙發、親子手作、咖啡廳），存進 Blob，網址記在 Redis 的 `irumon:scenes`。一張約 6 日圓，只需做一次；不滿意可以「作り直す」。
+  - 還沒生成的商品會顯示插畫版場景（`components/Scenes.tsx`）。
+  - 場景的提示詞在 `lib/scenes.ts`。
 - **需求調查**（`/api/interest`）：使用者可以選想要的實體商品（ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換），email 可填可不填。
   - 沒有設定儲存空間時，只會寫進 Vercel 的 Logs（搜尋 `IRUMON_INTEREST`）。
   - 要長期保存：在 Vercel 專案的 Storage（或 Marketplace）加入 Upstash Redis，環境變數會自動加上。

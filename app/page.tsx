@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
-import { captureVideo, cropForGallery, cutoutWhite, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
+import { captureVideo, cropForGallery, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
 import { GoodsSection } from "@/components/Goods";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
 
@@ -50,7 +50,6 @@ export default function Page() {
   const [posted, setPosted] = useState<"idle" | "sending" | "done">("idle");
   const [postError, setPostError] = useState("");
   const [crop, setCrop] = useState<GalleryCrop | null>(null);
-  const [resultCut, setResultCut] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [canShare, setCanShare] = useState(false);
   const [clearArm, setClearArm] = useState(false);
@@ -230,11 +229,6 @@ export default function Page() {
     setCrop(null);
     if (photo && analysis && result) cropForGallery(photo, analysis).then(setCrop).catch(() => setCrop(null));
   }, [photo, analysis, result]);
-
-  useEffect(() => {
-    setResultCut(null);
-    if (result) cutoutWhite(result).then(setResultCut).catch(() => setResultCut(null));
-  }, [result]);
 
   const blocked = !!crop?.inside.some((r) => BLOCKING_RISKS.includes(r.type));
   const warnings = crop?.warnings || [];
@@ -418,11 +412,11 @@ export default function Page() {
 
             <GoodsSection
               title={isMine ? `${analysis!.name}を、実物で連れて帰る？` : "見つけたいるモンを、実物で連れて帰る？"}
-              lead={isMine ? "あなたのキャラでプレビューしています。ほしいものを選んでください（いくつでも）。" : "撮ると、ここがあなたのキャラに変わります。いまは準備中で、人気のものから作ります。"}
-              img={(i) => (isMine ? result! : EXAMPLES[i % EXAMPLES.length].toy)}
-              cut={(i) => (isMine ? resultCut || result! : EXAMPLES[i % EXAMPLES.length].cut)}
-              name={(i) => (isMine ? analysis!.name : EXAMPLES[i % EXAMPLES.length].name)}
-              friend={isMine ? EXAMPLES[0].toy : EXAMPLES[1].toy}
+              lead={isMine ? "こんなふうに、暮らしの中へ（写真は見本です）。ほしいものを選んでください（いくつでも）。" : "こんなふうに、暮らしの中へ（写真は見本です）。いまは準備中で、人気のものから作ります。"}
+              img={(i) => EXAMPLES[i % EXAMPLES.length].toy}
+              cut={(i) => EXAMPLES[i % EXAMPLES.length].cut}
+              name={(i) => EXAMPLES[i % EXAMPLES.length].name}
+              friend={EXAMPLES[1].toy}
               onSend={sendWants}
             />
           </>

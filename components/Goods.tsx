@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Scene } from "@/components/Scenes";
 
 export const GOODS = [
@@ -28,6 +28,11 @@ export function GoodsSection({
   const [sent, setSent] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState("");
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  // Example photos generated once by the owner; until then the illustrated scenes are shown.
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    fetch("/api/scenes").then((r) => r.json()).then((j) => setPhotos(j.scenes || {})).catch(() => {});
+  }, []);
 
   async function send() {
     if (wants.length === 0) return;
@@ -52,7 +57,11 @@ export function GoodsSection({
           return (
             <button key={g.id} className="good" aria-pressed={on}
               onClick={() => setWants((v) => (on ? v.filter((x) => x !== g.id) : [...v, g.id]))}>
-              <div className="pv"><Scene id={g.id} img={img(i)} cut={cut(i)} name={name(i)} friend={friend} uid={`${uid}${i}`} /></div>
+              <div className="pv">
+                {photos[g.id]
+                  ? <img className="pv-photo" src={photos[g.id]} alt={`${g.label}の見本`} loading="lazy" />
+                  : <Scene id={g.id} img={img(i)} cut={cut(i)} name={name(i)} friend={friend} uid={`${uid}${i}`} />}
+              </div>
               <span className="good-label">{g.label}</span>
               <span className="good-note">{g.note}</span>
               <span className="good-want">{on ? "✓ ほしい" : "ほしい"}</span>

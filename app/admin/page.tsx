@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { RISK_LABELS, type RiskType } from "@/lib/prompts";
+import { SCENE_IDS, SCENES } from "@/lib/scenes";
 
 type Entry = {
   id: string;
@@ -69,6 +70,31 @@ export default function Admin() {
     }
   }
 
+  // example lifestyle photos for the goods section
+  const [scenes, setScenes] = useState<Record<string, string>>({});
+  const [making, setMaking] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/scenes", { cache: "no-store" }).then((r) => r.json()).then((j) => setScenes(j.scenes || {})).catch(() => {});
+  }, []);
+  async function makeScene(id: string) {
+    setMaking(id);
+    setError("");
+    try {
+      const r = await fetch("/api/admin/scenes", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-admin-code": code },
+        body: JSON.stringify({ id }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "生成に失敗しました");
+      setScenes((v) => ({ ...v, [id]: j.url }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMaking(null);
+    }
+  }
+
   // two-tap delete instead of window.confirm (works everywhere)
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   function confirmRemove(id: string) {
@@ -95,6 +121,21 @@ export default function Admin() {
       <label className="hint" htmlFor="admin">管理コード（ADMIN_CODE）</label>
       <input id="admin" type="password" value={code} autoComplete="off"
         onChange={(e) => { setCode(e.target.value); try { localStorage.setItem("irumon-admin", e.target.value); } catch {} }} />
+      <details className="panel" style={{ marginTop: 16 }}>
+        <summary style={{ fontWeight: 700, cursor: "pointer" }}>生活シーン（グッズの見本写真）</summary>
+        <p className="hint">見本キャラ2体で、暮らしの中の写真を1回だけ作ります（1枚 約6円・十数秒）。全員に同じ写真が表示されます。作るまではイラストが出ます。</p>
+        <div className="scene-admin">
+          {SCENE_IDS.map((id) => (
+            <div key={id} className="scene-admin-item">
+              {scenes[id] ? <img src={scenes[id]} alt={SCENES[id].label} /> : <div className="scene-empty">未作成</div>}
+              <span>{SCENES[id].label}</span>
+              <button disabled={!code || making !== null} onClick={() => makeScene(id)}>
+                {making === id ? "作成中…" : scenes[id] ? "作り直す" : "作る"}
+              </button>
+            </div>
+          ))}
+        </div>
+      </details>
       <div className="seg" role="group" aria-label="表示" style={{ marginTop: 16, display: "inline-flex" }}>
         <button aria-pressed={tab === "pending"} onClick={() => setTab("pending")}>確認待ち</button>
         <button aria-pressed={tab === "approved"} onClick={() => setTab("approved")}>公開中</button>

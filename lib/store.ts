@@ -159,3 +159,21 @@ export async function removeEntry(id: string) {
     ["DEL", K(id)],
   ]);
 }
+
+// ---------- example lifestyle photos for the goods section ----------
+
+const SCENES_KEY = "irumon:scenes";
+
+export async function getScenes(): Promise<Record<string, string>> {
+  if (!hasStore()) return {};
+  const [v] = await redis([["HGETALL", SCENES_KEY]]);
+  const out: Record<string, string> = {};
+  if (Array.isArray(v)) for (let i = 0; i < v.length; i += 2) out[String(v[i])] = String(v[i + 1]);
+  else if (v instanceof Map) for (const [k, x] of v) out[String(k)] = String(x);
+  else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) out[k] = String(x);
+  return out;
+}
+
+export async function setScene(id: string, url: string) {
+  await redis([["HSET", SCENES_KEY, id, url]]);
+}
