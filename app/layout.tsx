@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "いるもん",
+  title: "いるモン",
   description: "日常に隠れている顔を見つけて、キャラクターにするサービス",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffd23f" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -68,7 +68,7 @@ function GoodsPreview({ id, img, name }: { id: string; img: string; name: string
     return (
       <div className="pv pv-kit">
         <div className="kit-box">
-          <span className="kit-label">いるもん<br />手づくりキット</span>
+          <span className="kit-label">いるモン<br />手づくりキット</span>
           <img src={img} alt="" />
           <span className="kit-sub">型紙・布・わた入り</span>
         </div>
@@ -160,7 +160,7 @@ export default function Page() {
     try {
       const blob = await (await fetch(result)).blob();
       const file = new File([blob], `${analysis.name}.png`, { type: blob.type });
-      const data: ShareData = { title: analysis.name, text: `${analysis.name}「${analysis.catchphrase}」 #いるもん`, files: [file] };
+      const data: ShareData = { title: analysis.name, text: `${analysis.name}「${analysis.catchphrase}」 #いるモン`, files: [file] };
       if (navigator.canShare && !navigator.canShare(data)) delete data.files;
       await navigator.share(data);
     } catch {}
@@ -188,7 +188,7 @@ export default function Page() {
     <>
       <header>
         <div className="wrap">
-          <h1>いるもん</h1>
+          <h1 className="logo"><img src="/logo.png" alt="いるモン" width={1174} height={411} /></h1>
           <p>エレベーターのボタン、コンセント、照明、段ボール箱……。そこに「いる」顔を見つけて、フィギュアにします。</p>
           <label className="btn primary">
             <input className="file" type="file" accept="image/*" onChange={onFile} disabled={!!step} />
@@ -248,7 +248,7 @@ export default function Page() {
         </div>
 
         <section className="panel goods">
-          <h2>3. {mine ? `${analysis!.name}を、` : "見つけたいるもんを、"}実物で連れて帰る？</h2>
+          <h2>3. {mine ? `${analysis!.name}を、` : "見つけたいるモンを、"}実物で連れて帰る？</h2>
           <p className="hint" style={{ marginTop: 0 }}>
             {mine
               ? "あなたのキャラでプレビューしています。ほしいものを選んでください（いくつでも）。"
@@ -287,7 +287,7 @@ export default function Page() {
         </section>
 
         <section className="panel gallery">
-          <h2>これまでに生まれたいるもん</h2>
+          <h2>これまでに生まれたいるモン</h2>
           <div className="gallery-grid">
             {EXAMPLES.map((ex) => (
               <figure key={ex.name} className="ex">

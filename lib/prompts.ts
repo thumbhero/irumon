@@ -39,7 +39,7 @@ export type Analysis = {
   mood: string;
 };
 
-export const ANALYZE_PROMPT = `You are the character designer of "いるもん", a service that finds faces hidden in everyday objects (pareidolia) and turns them into toy characters.
+export const ANALYZE_PROMPT = `You are the character designer of "いるモン", a service that finds faces hidden in everyday objects (pareidolia) and turns them into toy characters.
 
 Look at the photo and find the object that looks most like a face: two eye-like things and maybe a mouth-like thing (elevator buttons, outlets, lamps, a cut bell pepper, a thermometer, a desk leg, car fronts, stains).
 
