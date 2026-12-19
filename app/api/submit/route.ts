@@ -16,7 +16,7 @@ const types = (v: unknown) =>
 // A visitor asks to add their character to the public gallery. It stays hidden until the owner approves it.
 export async function POST(req: Request) {
   if (!hasStore() || !hasMedia()) return NextResponse.json({ error: "図鑑はまだ準備中です" }, { status: 503 });
-  const denied = checkRequest(req);
+  const denied = await checkRequest(req);
   if (denied) return NextResponse.json({ error: denied }, { status: 429 });
 
   const body = await req.json().catch(() => null);

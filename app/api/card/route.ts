@@ -16,7 +16,7 @@ const CARD_ID = /^[A-Za-z0-9]{10}$/;
 // Make a shareable card for a character. Only the character image is stored, never the original photo.
 export async function POST(req: Request) {
   if (!hasStore() || !hasMedia()) return NextResponse.json({ error: "カードはまだ準備中です" }, { status: 503 });
-  const denied = checkRequest(req);
+  const denied = await checkRequest(req);
   if (denied) return NextResponse.json({ error: denied }, { status: 429 });
   const body = await req.json().catch(() => null);
   const toy = readImage({ image: body?.toy, mime: "image/jpeg" });

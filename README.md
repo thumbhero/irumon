@@ -51,6 +51,14 @@ POST /api/generate（app/api/generate/route.ts）
   - Claude 標的位置不一定精準，所以最後仍以人工審核為準。
 - 注意：Blob 的圖片網址是公開的（含隨機字串，不容易猜到），確認待ち的圖片知道網址的人也看得到。
 
+## 保護者 LINE 登入
+
+- 家長用 LINE 登入（只要求 `openid`，不取得名字、照片、email）。登入後角色、等級、朋友名單、卡片會同步到 Redis，換手機也在。
+- 登入者不需要 アクセスコード，改成每天生成上限 `DAILY_LIMIT_PER_USER`（預設 10，只算成功的生成）。訪客照舊用 アクセスコード。
+- 需要的環境變數：`LINE_CHANNEL_ID`、`LINE_CHANNEL_SECRET`、`AUTH_SECRET`。沒設定時不會出現登入按鈕。
+- 檔案：`lib/line.ts`（OAuth）、`lib/session.ts`（簽章 cookie）、`app/api/auth/*`、`app/api/me`（同步、刪除帳號）、`app/privacy`。
+- 刪除帳號會一併刪除：帳號資料、上傳的角色縮圖（Blob `users/<id>/`）、自己做的 QR 卡片。
+
 ## 需要準備的 API key
 
 | 用途 | 服務 | 環境變數 |

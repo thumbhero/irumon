@@ -48,3 +48,7 @@ export function removeFriend(id: string): Friend[] {
   try { localStorage.setItem(FRIENDS, JSON.stringify(next)); } catch {}
   return next;
 }
+
+export function writeFriends(list: Friend[]) {
+  try { localStorage.setItem(FRIENDS, JSON.stringify(list.slice(0, 100))); } catch {}
+}

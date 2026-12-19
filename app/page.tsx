@@ -7,7 +7,8 @@ import { GoodsSection } from "@/components/Goods";
 import { CardModal } from "@/components/CardModal";
 import { Scanner } from "@/components/Scanner";
 import { Battle, type Fighter } from "@/components/Battle";
-import { addFriend, fetchCard, readFriends, removeFriend, type Card, type Friend } from "@/lib/cards";
+import { addFriend, fetchCard, readFriends, removeFriend, writeFriends, type Card, type Friend } from "@/lib/cards";
+import { mergeFriends, mergeMine } from "@/lib/sync";
 import { VERSION } from "@/lib/version";
 import { levelOf } from "@/lib/level";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
@@ -68,6 +69,12 @@ export default function Page() {
   const mineIdRef = useRef<string | null>(null);
   const [battle, setBattle] = useState<{ you: Fighter; them: Fighter; mineId: string; xp: number } | null>(null);
   const [picking, setPicking] = useState<Friend | null>(null);
+  // account (parent signs in with LINE)
+  const [account, setAccount] = useState<{ loginAvailable: boolean; user: { limit: number; usedToday: number } | null } | null>(null);
+  const [sync, setSync] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [loginNote, setLoginNote] = useState("");
+  const [delArm, setDelArm] = useState(false);
+  const syncReady = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -87,6 +94,12 @@ export default function Page() {
     };
     fromHash();
     addEventListener("hashchange", fromHash);
+    const q = new URLSearchParams(location.search).get("login");
+    if (q) {
+      setLoginNote({ ok: "ログインしました。キャラとレベルは このアカウントに保存されます。", cancel: "ログインをキャンセルしました", error: "ログインできませんでした。もう一度ためしてください", unavailable: "ログインは準備中です" }[q] || "");
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
+    loadAccount();
     fetch("/api/gallery")
       .then((r) => r.json())
       .then((j) => { setGalleryOn(!!j.enabled); setGallery(Array.isArray(j.items) ? j.items : []); })
@@ -166,7 +179,7 @@ export default function Page() {
     thumb(img).then((t) => {
       const entry: Mine = { id, name: a.name, object: a.object, catchphrase: a.catchphrase, finish: FINISHES[finish]?.label, toy: t, at: new Date().toISOString() };
       setMine((v) => {
-        let next = [entry, ...v].slice(0, 40);
+        let next = [entry, ...v].slice(0, 60);
         while (next.length && !store.set("irumon-mine", next)) next = next.slice(0, -1); // storage full: drop oldest
         return next;
       });
@@ -181,6 +194,7 @@ export default function Page() {
     try {
       const ref = await maskLogos(p, a).catch(() => p); // logos / car emblems hidden before generation
       const r = await call<{ image: string }>("/api/generate", { image: ref.b64, mime: "image/jpeg", analysis: a, finish: f, variation });
+      setAccount((x) => (x?.user ? { ...x, user: { ...x.user, usedToday: x.user.usedToday + 1 } } : x));
       if (my !== seq.current) return;
       setResult(r.image);
       setPosted("idle");
@@ -278,6 +292,66 @@ export default function Page() {
       if (navigator.canShare && !navigator.canShare(data)) delete data.files;
       await navigator.share(data);
     } catch {}
+  }
+
+  // ---------- account & sync ----------
+  async function loadAccount() {
+    try {
+      const j = await (await fetch("/api/me", { cache: "no-store" })).json();
+      setAccount({ loginAvailable: !!j.loginAvailable, user: j.user });
+      if (!j.user) return;
+      // First sync on this phone: combine what's here with what the account already has.
+      const m = mergeMine(store.get<Mine[]>("irumon-mine", []), (j.data?.mine || []) as Mine[]);
+      const f = mergeFriends(readFriends(), (j.data?.friends || []) as Friend[]);
+      setMine(m); store.set("irumon-mine", m);
+      setFriends(f); writeFriends(f);
+      syncReady.current = true;
+      await pushSync(m, f);
+    } catch {
+      setAccount((a) => a || { loginAvailable: false, user: null });
+    }
+  }
+
+  async function pushSync(m: Mine[], f: Friend[]) {
+    setSync("saving");
+    try {
+      const r = await fetch("/api/me", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ mine: m, friends: f }) });
+      if (!r.ok) throw new Error();
+      const j = await r.json();
+      // Thumbnails come back as uploaded URLs; keep the local copy in step (but keep newer local changes).
+      const cur = store.get<Mine[]>("irumon-mine", []);
+      const up = new Map((j.mine as Mine[]).map((x) => [x.id, x.toy]));
+      const next = cur.map((x) => (x.toy.startsWith("data:") && up.get(x.id) ? { ...x, toy: up.get(x.id)! } : x));
+      store.set("irumon-mine", next);
+      setSync("saved");
+    } catch {
+      setSync("error");
+    }
+  }
+
+  // Save to the account shortly after anything changes.
+  useEffect(() => {
+    if (!syncReady.current || !account?.user) return;
+    const t = setTimeout(() => pushSync(store.get<Mine[]>("irumon-mine", []), readFriends()), 1500);
+    return () => clearTimeout(t);
+  }, [mine, friends]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    syncReady.current = false;
+    setAccount((a) => (a ? { ...a, user: null } : a));
+    setSync("idle");
+    setLoginNote("ログアウトしました。このスマホのデータは そのまま残っています。");
+  }
+
+  async function deleteAccount() {
+    if (!delArm) { setDelArm(true); return; }
+    setDelArm(false);
+    const r = await fetch("/api/me", { method: "DELETE" }).catch(() => null);
+    if (!r || !r.ok) { setLoginNote("削除できませんでした。もう一度ためしてください"); return; }
+    syncReady.current = false;
+    setAccount((a) => (a ? { ...a, user: null } : a));
+    setLoginNote("アカウントと保存データを削除しました。");
   }
 
   // ---------- cards (QR) ----------
@@ -530,6 +604,29 @@ export default function Page() {
 
         {tab === "me" && (
           <>
+            <section className="card account">
+              {account?.user ? (
+                <>
+                  <h2><span className="line-dot" aria-hidden="true" /> ログイン中</h2>
+                  <p className="hint" style={{ marginTop: 0 }}>
+                    キャラ・レベル・ともだちは アカウントに保存されます（{sync === "saving" ? "保存中…" : sync === "error" ? "保存に失敗しました。あとで もう一度保存します" : "保存ずみ"}）。
+                    きょう つくれる のこり：<b>{Math.max(0, account.user.limit - account.user.usedToday)} 体</b>
+                  </p>
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <button onClick={logout}>ログアウト</button>
+                    <button className="danger" onClick={deleteAccount}>{delArm ? "もう一度押すと すべて削除" : "アカウントを削除"}</button>
+                  </div>
+                </>
+              ) : account?.loginAvailable ? (
+                <>
+                  <h2>保護者の方へ</h2>
+                  <p className="hint" style={{ marginTop: 0 }}>LINEでログインすると、キャラとレベルが ほかのスマホでも使えて、アクセスコードも いらなくなります。LINEからは 名前やメールは 受け取りません。</p>
+                  <a className="btn line-btn" href="/api/auth/line">LINEでログイン（保護者）</a>
+                  <p className="hint"><a href="/privacy">プライバシーについて</a></p>
+                </>
+              ) : null}
+              {loginNote && <p className="ok-msg" role="status">{loginNote}</p>}
+            </section>
             <section className="card">
               <h2>わたしの いるモン</h2>
               {mine.length === 0 ? (
@@ -581,8 +678,14 @@ export default function Page() {
             </section>
             <section className="card">
               <h2>せってい</h2>
-              <label className="hint" htmlFor="code2">アクセスコード</label>
-              <input id="code2" type="password" value={code} placeholder="教えてもらったコード" autoComplete="off" onChange={(e) => saveCode(e.target.value)} />
+              {account?.user ? (
+                <p className="hint">ログイン中は アクセスコードは いりません。</p>
+              ) : (
+                <>
+                  <label className="hint" htmlFor="code2">アクセスコード</label>
+                  <input id="code2" type="password" value={code} placeholder="教えてもらったコード" autoComplete="off" onChange={(e) => saveCode(e.target.value)} />
+                </>
+              )}
               <p className="hint">バージョン {VERSION}</p>
               <p className="hint">『いるモン』は、身のまわりに隠れている顔を見つけて、生成AIでオリジナルキャラクターにするあそびです。</p>
             </section>

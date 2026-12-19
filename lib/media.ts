@@ -17,3 +17,13 @@ export async function deleteImages(urls: string[]) {
   const list = urls.filter(Boolean);
   if (list.length) await del(list);
 }
+
+export async function deletePrefix(prefix: string) {
+  const { list } = await import("@vercel/blob");
+  let cursor: string | undefined;
+  do {
+    const r = await list({ prefix, cursor, limit: 1000 });
+    if (r.blobs.length) await del(r.blobs.map((b) => b.url));
+    cursor = r.hasMore ? r.cursor : undefined;
+  } while (cursor);
+}

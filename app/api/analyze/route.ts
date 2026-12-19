@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  const denied = checkRequest(req);
+  const denied = await checkRequest(req);
   if (denied) return NextResponse.json({ error: denied }, { status: 429 });
 
   const img = readImage(await req.json().catch(() => null));

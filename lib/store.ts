@@ -200,3 +200,53 @@ export async function getCard(id: string): Promise<Card | null> {
   const [v] = (await redis([["GET", CARD(id)]])) as [string | null];
   return v ? JSON.parse(v) : null;
 }
+
+// ---------- accounts (parent signs in with LINE; only LINE's internal id is kept) ----------
+
+export type UserData = { mine: unknown[]; friends: unknown[]; updatedAt: string };
+
+const LINEMAP = (sub: string) => `irumon:line:${sub}`;
+const USER = (uid: string) => `irumon:user:${uid}`;
+
+// Find or create the account for a LINE user id. Returns our own user id.
+export async function userForLine(sub: string): Promise<string> {
+  const [found] = (await redis([["GET", LINEMAP(sub)]])) as [string | null];
+  if (found) return found;
+  const uid = crypto.randomUUID();
+  const [ok] = (await redis([["SET", LINEMAP(sub), uid, "NX"]])) as [unknown];
+  if (!ok) return ((await redis([["GET", LINEMAP(sub)]])) as [string])[0]; // lost a race
+  await redis([["SET", USER(uid), JSON.stringify({ mine: [], friends: [], updatedAt: new Date().toISOString(), line: sub })]]);
+  return uid;
+}
+
+export async function getUserData(uid: string): Promise<(UserData & { line?: string }) | null> {
+  const [v] = (await redis([["GET", USER(uid)]])) as [string | null];
+  return v ? JSON.parse(v) : null;
+}
+
+export async function setUserData(uid: string, d: UserData & { line?: string }) {
+  await redis([["SET", USER(uid), JSON.stringify(d)]]);
+}
+
+export async function deleteUser(uid: string) {
+  const d = await getUserData(uid);
+  await redis([["DEL", USER(uid)], ...(d?.line ? [["DEL", LINEMAP(d.line)]] : [])]);
+}
+
+// Daily generation count per account. Returns the count after this use.
+export async function useQuota(uid: string): Promise<number> {
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // Japan date
+  const key = `irumon:quota:${uid}:${day}`;
+  const [n] = (await redis([["INCR", key], ["EXPIRE", key, 172800]])) as [number];
+  return Number(n);
+}
+
+export async function quotaToday(uid: string): Promise<number> {
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const [n] = (await redis([["GET", `irumon:quota:${uid}:${day}`]])) as [string | null];
+  return Number(n || 0);
+}
+
+export async function removeCard(id: string) {
+  await redis([["DEL", CARD(id)]]);
+}

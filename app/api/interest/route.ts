@@ -8,7 +8,7 @@ const INTEREST_OPTIONS = ["sticker", "acrylic", "plush", "kit", "trade"] as cons
 
 // Visitor says which physical product they'd want.
 export async function POST(req: Request) {
-  const denied = checkRequest(req);
+  const denied = await checkRequest(req);
   if (denied) return NextResponse.json({ error: denied }, { status: 429 });
   const body = await req.json().catch(() => null);
   const options = Array.isArray(body?.options)

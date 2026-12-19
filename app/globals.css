@@ -401,3 +401,12 @@ button:focus:not(:focus-visible) { outline: none; }
 .bt-xp-note { margin: 0; font-size: 13px; color: var(--mut); text-align: center; }
 @keyframes bt-grow { from { width: 0; } }
 .mine-lv { position: absolute; top: 6px; left: 6px; font-size: 11px; font-weight: 900; color: var(--teal); background: rgba(255,243,196,.95); border: 2px solid var(--yellow); border-radius: 99px; padding: 0 6px; line-height: 1.5; }
+
+/* ---------- account ---------- */
+.account h2 { display: flex; align-items: center; gap: 8px; }
+.line-dot { width: 12px; height: 12px; border-radius: 50%; background: #06c755; }
+.line-btn { width: 100%; justify-content: center; background: #06c755; border-color: #06c755; color: #fff; font-weight: 900; }
+button.danger { color: #c43d22; border-color: #e8b3a6; }
+.prose h3 { margin: 18px 0 4px; font-size: 17px; }
+.prose p, .prose li { line-height: 1.75; }
+.prose ul { padding-left: 20px; margin: 0; }
