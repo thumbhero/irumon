@@ -250,3 +250,28 @@ export async function quotaToday(uid: string): Promise<number> {
 export async function removeCard(id: string) {
   await redis([["DEL", CARD(id)]]);
 }
+
+// ---------- login hand-off for the Home Screen app ----------
+// A Home Screen web app has its own cookie jar, separate from the browser sheet where LINE
+// login happens. The app makes a random request id (rid); after LINE login the server parks
+// the account under that rid and the app claims it with its own request.
+
+export async function putOauth(state: string, v: { nonce: string; rid: string }) {
+  await redis([["SET", `irumon:oauth:${state}`, JSON.stringify(v), "EX", 600]]);
+}
+
+export async function takeOauth(state: string): Promise<{ nonce: string; rid: string } | null> {
+  const k = `irumon:oauth:${state}`;
+  const [v] = (await redis([["GET", k], ["DEL", k]])) as [string | null];
+  return v ? JSON.parse(v) : null;
+}
+
+export async function putHandoff(rid: string, uid: string) {
+  await redis([["SET", `irumon:handoff:${rid}`, uid, "EX", 300]]);
+}
+
+export async function takeHandoff(rid: string): Promise<string | null> {
+  const k = `irumon:handoff:${rid}`;
+  const [v] = (await redis([["GET", k], ["DEL", k]])) as [string | null];
+  return v || null;
+}

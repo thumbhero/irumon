@@ -339,6 +339,41 @@ export default function Page() {
     return () => clearTimeout(t);
   }, [mine, friends]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Home Screen app: LINE login happens in a separate browser sheet that doesn't share
+  // cookies with the app, so the app claims the finished login by its own random id.
+  function startLogin(e: React.MouseEvent) {
+    const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+    if (!standalone) return; // normal browser: follow the link
+    e.preventDefault();
+    const rid = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    store.set("irumon-rid", { rid, at: Date.now() });
+    location.href = `/api/auth/line?rid=${rid}`;
+  }
+
+  const claiming = useRef(false);
+  const claim = useCallback(async () => {
+    const p = store.get<{ rid: string; at: number } | null>("irumon-rid", null);
+    if (!p || claiming.current) return;
+    if (Date.now() - p.at > 5 * 60e3) { store.set("irumon-rid", null); return; }
+    claiming.current = true;
+    try {
+      const j = await (await fetch("/api/auth/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rid: p.rid }) })).json();
+      if (j.ok) {
+        store.set("irumon-rid", null);
+        setLoginNote("ログインしました。キャラとレベルは このアカウントに保存されます。");
+        await loadAccount();
+      }
+    } catch {} finally { claiming.current = false; }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    claim();
+    const onVis = () => { if (document.visibilityState === "visible") claim(); };
+    document.addEventListener("visibilitychange", onVis);
+    const t = setInterval(() => { if (store.get("irumon-rid", null)) claim(); }, 2500);
+    return () => { document.removeEventListener("visibilitychange", onVis); clearInterval(t); };
+  }, [claim]);
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     syncReady.current = false;
@@ -446,7 +481,7 @@ export default function Page() {
           ) : needLogin ? (
             <div className="vf-login">
               <p>身のまわりに隠れている<br />「顔」をさがそう！</p>
-              <a className="btn line-btn" href="/api/auth/line">LINEでログイン</a>
+              <a className="btn line-btn" href="/api/auth/line" onClick={startLogin}>LINEでログイン</a>
               <small>保護者の方がログインすると<br />キャラを つくれるよ</small>
             </div>
           ) : (
@@ -630,7 +665,7 @@ export default function Page() {
                 <>
                   <h2>保護者の方へ</h2>
                   <p className="hint" style={{ marginTop: 0 }}>キャラをつくるには、保護者の方の LINEログインが必要です。キャラとレベルは ほかのスマホでも使えます。LINEからは 名前やメールは 受け取りません。</p>
-                  <a className="btn line-btn" href="/api/auth/line">LINEでログイン（保護者）</a>
+                  <a className="btn line-btn" href="/api/auth/line" onClick={startLogin}>LINEでログイン（保護者）</a>
                   <p className="hint"><a href="/privacy">プライバシーについて</a></p>
                 </>
               ) : null}
