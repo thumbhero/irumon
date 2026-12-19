@@ -414,3 +414,15 @@ button.danger { color: #c43d22; border-color: #e8b3a6; }
 .vf-login p { margin: 0; }
 .vf-login .line-btn { width: auto; padding-inline: 28px; white-space: nowrap; pointer-events: auto; }
 .vf-login small { font-size: 12px; line-height: 1.6; font-weight: 700; color: #4d6d6b; }
+
+/* ---------- parent survey ---------- */
+.survey h2 small { font-size: 13px; font-weight: 700; color: var(--mut); margin-left: 6px; }
+.sv-q { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
+.sv-q legend { font-weight: 800; font-size: 15px; color: var(--teal); margin-bottom: 8px; padding: 0; }
+.sv-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 40px; padding: 6px 14px; border-radius: 99px; font-size: 14px; font-weight: 700; background: #f4f1e8; border: 2px solid transparent; color: #1f4846; }
+.chip.on { background: #fff3c4; border-color: var(--yellow); color: var(--teal); }
+.chip.on::before { content: "✓ "; }
+.linkish { background: none; border: 0; padding: 0; min-height: 0; color: var(--teal); text-decoration: underline; font-weight: 700; }
+.sv-bar { display: grid; grid-template-columns: 9em 1fr 3em; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+.sv-bar i { display: block; height: 10px; border-radius: 99px; background: var(--acc); }

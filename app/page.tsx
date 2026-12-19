@@ -7,6 +7,7 @@ import { GoodsSection } from "@/components/Goods";
 import { CardModal } from "@/components/CardModal";
 import { Scanner } from "@/components/Scanner";
 import { Battle, type Fighter } from "@/components/Battle";
+import { Survey } from "@/components/Survey";
 import { addFriend, fetchCard, readFriends, removeFriend, writeFriends, type Card, type Friend } from "@/lib/cards";
 import { mergeFriends, mergeMine } from "@/lib/sync";
 import { VERSION } from "@/lib/version";
@@ -720,6 +721,7 @@ export default function Page() {
                 </div>
               )}
             </section>
+            <Survey />
             <section className="card">
               <h2>せってい</h2>
               {account?.loginAvailable ? (

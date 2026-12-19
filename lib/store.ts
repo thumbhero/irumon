@@ -275,3 +275,20 @@ export async function takeHandoff(rid: string): Promise<string | null> {
   const [v] = (await redis([["GET", k], ["DEL", k]])) as [string | null];
   return v || null;
 }
+
+// ---------- parent survey (anonymous; one answer per account or per phone) ----------
+
+const SURVEY_KEY = "irumon:survey";
+
+export async function saveSurvey(who: string, answers: Record<string, string[]>) {
+  await redis([["HSET", SURVEY_KEY, who, JSON.stringify({ answers, at: new Date().toISOString() })]]);
+}
+
+export async function readSurvey(): Promise<{ answers: Record<string, string[]>; at: string }[]> {
+  const [v] = await redis([["HGETALL", SURVEY_KEY]]);
+  const vals: string[] = [];
+  if (Array.isArray(v)) for (let i = 1; i < v.length; i += 2) vals.push(String(v[i]));
+  else if (v instanceof Map) for (const x of v.values()) vals.push(String(x));
+  else if (v && typeof v === "object") for (const x of Object.values(v)) vals.push(String(x));
+  return vals.map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean);
+}

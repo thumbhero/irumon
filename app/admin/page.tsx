@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { SURVEY } from "@/lib/survey";
 import { RISK_LABELS, type RiskType } from "@/lib/prompts";
 
 type Entry = {
@@ -71,6 +72,12 @@ export default function Admin() {
 
   // two-tap delete instead of window.confirm (works everywhere)
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [survey, setSurvey] = useState<{ responses: number; totals: Record<string, Record<string, number>> } | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    fetch("/api/survey", { headers: { "x-admin-code": code }, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null)).then(setSurvey).catch(() => {});
+  }, [code]);
   function confirmRemove(id: string) {
     if (pendingRemove === id) return true;
     setPendingRemove(id);
@@ -95,6 +102,27 @@ export default function Admin() {
       <label className="hint" htmlFor="admin">管理コード（ADMIN_CODE）</label>
       <input id="admin" type="password" value={code} autoComplete="off"
         onChange={(e) => { setCode(e.target.value); try { localStorage.setItem("irumon-admin", e.target.value); } catch {} }} />
+      {survey && (
+        <details className="panel" style={{ marginTop: 16 }}>
+          <summary style={{ fontWeight: 700, cursor: "pointer" }}>保護者アンケートの集計（{survey.responses}件）</summary>
+          {SURVEY.map((q) => {
+            const t = survey.totals[q.id] || {};
+            const max = Math.max(1, ...Object.values(t));
+            return (
+              <div key={q.id} style={{ marginTop: 12 }}>
+                <strong style={{ fontSize: 14 }}>{q.label}</strong>
+                {q.options.map((o) => (
+                  <div key={o.id} className="sv-bar">
+                    <span>{o.label}</span>
+                    <i style={{ width: `${((t[o.id] || 0) / max) * 100}%` }} />
+                    <span>{t[o.id] || 0}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </details>
+      )}
       <div className="seg" role="group" aria-label="表示" style={{ marginTop: 16, display: "inline-flex" }}>
         <button aria-pressed={tab === "pending"} onClick={() => setTab("pending")}>確認待ち</button>
         <button aria-pressed={tab === "approved"} onClick={() => setTab("approved")}>公開中</button>
