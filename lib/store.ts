@@ -3,10 +3,25 @@
 // Storage / Marketplace tab, which injects these env vars automatically).
 // Without it, entries are only written to the server log.
 
+// Finds the REST URL/token even when the integration added a custom prefix
+// (e.g. "irumon_KV_REST_API_URL" or "STORAGE_UPSTASH_REDIS_REST_URL").
+function findEnv(suffixes: string[]): string | undefined {
+  for (const sfx of suffixes) if (process.env[sfx]) return process.env[sfx];
+  const key = Object.keys(process.env).find((k) => suffixes.some((sfx) => k.endsWith("_" + sfx)) && process.env[k]);
+  return key ? process.env[key] : undefined;
+}
+
 function cfg() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? { url: url.replace(/\/$/, ""), token } : null;
+  const url = findEnv(["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]);
+  const token = findEnv(["KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN"]);
+  return url && token && /^https?:\/\//.test(url) ? { url: url.replace(/\/$/, ""), token } : null;
+}
+
+// Names only (never values) of env vars that look storage-related, for the owner's diagnostics.
+export function storageEnvNames(): string[] {
+  return Object.keys(process.env)
+    .filter((k) => /KV_|REDIS|UPSTASH|BLOB_/.test(k))
+    .sort();
 }
 
 export const hasStore = () => cfg() !== null;

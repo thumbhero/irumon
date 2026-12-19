@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { approveEntry, getEntry, hasStore, listEntries, removeEntry } from "@/lib/store";
+import { approveEntry, getEntry, hasStore, listEntries, removeEntry, storageEnvNames } from "@/lib/store";
 import { deleteImages } from "@/lib/media";
 
 export const runtime = "nodejs";
@@ -13,7 +13,13 @@ function authorized(req: Request) {
 // Owner only: list pending or approved entries.
 export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "管理コードが違います" }, { status: 401 });
-  if (!hasStore()) return NextResponse.json({ error: "Upstash Redis が未接続です" }, { status: 503 });
+  if (!hasStore()) {
+    const names = storageEnvNames();
+    return NextResponse.json(
+      { error: `Upstash Redis が未接続です（見つかった変数: ${names.length ? names.join(", ") : "なし"}）` },
+      { status: 503 },
+    );
+  }
   const status = new URL(req.url).searchParams.get("status") === "approved" ? "approved" : "pending";
   return NextResponse.json({ items: await listEntries(status, 100) });
 }
