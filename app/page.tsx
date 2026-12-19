@@ -43,6 +43,30 @@ async function resize(file: File): Promise<Photo> {
   return { dataUrl, b64: dataUrl.split(",")[1] };
 }
 
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = rej;
+    i.src = src;
+  });
+}
+
+async function toJpegB64(src: string, max = 1024): Promise<string> {
+  const img = await loadImage(src);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.88).split(",")[1];
+}
+
+type GalleryItem = { id: string; name: string; object: string; finish: string; photoUrl: string; toyUrl: string };
+
 function GoodsPreview({ id, img, name }: { id: string; img: string; name: string }) {
   if (id === "sticker")
     return (
@@ -97,11 +121,20 @@ export default function Page() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<"idle" | "sending" | "done">("idle");
   const [canShare, setCanShare] = useState(false);
+  const [gallery, setGallery] = useState<GalleryItem[]>([]);
+  const [galleryOn, setGalleryOn] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [posted, setPosted] = useState<"idle" | "sending" | "done">("idle");
+  const [postError, setPostError] = useState("");
   const seq = useRef(0);
 
   useEffect(() => {
     try { setCode(localStorage.getItem("irumon-code") || ""); } catch {}
     setCanShare(typeof navigator !== "undefined" && "share" in navigator);
+    fetch("/api/gallery")
+      .then((r) => r.json())
+      .then((j) => { setGalleryOn(!!j.enabled); setGallery(Array.isArray(j.items) ? j.items : []); })
+      .catch(() => {});
   }, []);
 
   async function call<T>(path: string, body: object): Promise<T> {
@@ -124,7 +157,7 @@ export default function Page() {
       const r = await call<{ image: string }>("/api/generate", {
         image: p.b64, mime: "image/jpeg", analysis: a, finish: f, variation,
       });
-      if (my === seq.current) setResult(r.image);
+      if (my === seq.current) { setResult(r.image); setPosted("idle"); setConsent(false); setPostError(""); }
     } catch (e) {
       if (my === seq.current) setError((e as Error).message);
     } finally {
@@ -175,6 +208,23 @@ export default function Page() {
     } catch (e) {
       setSent("idle");
       setError((e as Error).message);
+    }
+  }
+
+  async function postToGallery() {
+    if (!photo || !result || !analysis || !consent) return;
+    setPosted("sending");
+    setPostError("");
+    try {
+      await call("/api/submit", {
+        photo: photo.b64, toy: await toJpegB64(result), consent: true,
+        name: analysis.name, object: analysis.object, personality: analysis.personality,
+        catchphrase: analysis.catchphrase, finish: FINISHES[finish].label,
+      });
+      setPosted("done");
+    } catch (e) {
+      setPosted("idle");
+      setPostError((e as Error).message);
     }
   }
 
@@ -244,6 +294,24 @@ export default function Page() {
                 {analysis.catchphrase && <div className="quote">「{analysis.catchphrase}」</div>}
               </div>
             )}
+            {galleryOn && result && analysis && !step && (
+              <div className="post">
+                {posted === "done" ? (
+                  <p className="post-done">図鑑に送りました！ 確認が終わると「これまでに生まれたいるモン」に載ります。</p>
+                ) : (
+                  <>
+                    <label className="post-check">
+                      <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                      <span>みんなの図鑑に載せる（元の写真とキャラが公開されます。人の顔・名前・住所などが写っていないか確認してね）</span>
+                    </label>
+                    <button disabled={!consent || posted === "sending"} onClick={postToGallery}>
+                      {posted === "sending" ? "送信中…" : "図鑑に送る"}
+                    </button>
+                    {postError && <p className="err" role="alert" style={{ whiteSpace: "pre-line" }}>{postError}</p>}
+                  </>
+                )}
+              </div>
+            )}
           </section>
         </div>
 
@@ -289,16 +357,19 @@ export default function Page() {
         <section className="panel gallery">
           <h2>これまでに生まれたいるモン</h2>
           <div className="gallery-grid">
-            {EXAMPLES.map((ex) => (
-              <figure key={ex.name} className="ex">
+            {[
+              ...gallery.map((g) => ({ key: g.id, name: g.name, object: g.object, finish: g.finish, photo: g.photoUrl, toy: g.toyUrl })),
+              ...EXAMPLES.map((e) => ({ ...e, key: e.name })),
+            ].map((ex) => (
+              <figure key={ex.key} className="ex">
                 <div className="ex-pair">
-                  <img src={ex.photo} alt={`${ex.object}の写真`} />
+                  <img src={ex.photo} alt={`${ex.object}の写真`} loading="lazy" />
                   <span className="ex-arrow" aria-hidden="true">→</span>
-                  <img src={ex.toy} alt={`${ex.name}（${ex.finish}）`} />
+                  <img src={ex.toy} alt={`${ex.name}（${ex.finish}）`} loading="lazy" />
                 </div>
                 <figcaption>
                   <strong>{ex.name}</strong>
-                  <span>もとは{ex.object} ・ {ex.finish}</span>
+                  <span>もとは{ex.object}{ex.finish ? ` ・ ${ex.finish}` : ""}</span>
                 </figcaption>
               </figure>
             ))}

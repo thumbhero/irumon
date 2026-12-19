@@ -49,3 +49,58 @@ export async function readInterest() {
   for (let i = 0; i < flat.length; i += 2) totals[flat[i]] = Number(flat[i + 1]);
   return { totals, recent: ((log as string[]) || []).map((l) => JSON.parse(l)) };
 }
+
+// ---------- public gallery (submissions → owner approval → shown) ----------
+
+export type Entry = {
+  id: string;
+  name: string;
+  object: string;
+  personality: string;
+  catchphrase: string;
+  finish: string;
+  photoUrl: string;
+  toyUrl: string;
+  createdAt: string;
+  status: "pending" | "approved";
+};
+
+const K = (id: string) => `irumon:sub:${id}`;
+const PENDING = "irumon:gallery:pending";
+const APPROVED = "irumon:gallery:approved";
+
+export async function addEntry(e: Entry) {
+  await redis([
+    ["SET", K(e.id), JSON.stringify(e)],
+    ["LPUSH", PENDING, e.id],
+  ]);
+}
+
+export async function listEntries(status: Entry["status"], limit = 48): Promise<Entry[]> {
+  const [ids] = (await redis([["LRANGE", status === "approved" ? APPROVED : PENDING, 0, limit - 1]])) as [string[]];
+  if (!ids || ids.length === 0) return [];
+  const [vals] = (await redis([["MGET", ...ids.map(K)]])) as [(string | null)[]];
+  return (vals || []).filter((v): v is string => !!v).map((v) => JSON.parse(v));
+}
+
+export async function getEntry(id: string): Promise<Entry | null> {
+  const [v] = (await redis([["GET", K(id)]])) as [string | null];
+  return v ? JSON.parse(v) : null;
+}
+
+export async function approveEntry(e: Entry) {
+  await redis([
+    ["LREM", PENDING, 0, e.id],
+    ["LREM", APPROVED, 0, e.id],
+    ["LPUSH", APPROVED, e.id],
+    ["SET", K(e.id), JSON.stringify({ ...e, status: "approved" })],
+  ]);
+}
+
+export async function removeEntry(id: string) {
+  await redis([
+    ["LREM", PENDING, 0, id],
+    ["LREM", APPROVED, 0, id],
+    ["DEL", K(id)],
+  ]);
+}

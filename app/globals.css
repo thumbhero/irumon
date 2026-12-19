@@ -141,3 +141,15 @@ input[type="password"], input[type="text"] {
 .ex-arrow { font-weight: 900; font-size: 22px; color: var(--orange); }
 .ex figcaption { margin-top: 8px; display: flex; flex-direction: column; }
 .ex figcaption span { color: var(--mut); font-size: 13px; }
+
+/* gallery submission */
+.post { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); display: grid; gap: 10px; }
+.post-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.post-check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--teal); flex: none; }
+.post button { justify-self: start; }
+.post-done { margin: 0; font-weight: 700; color: var(--teal); }
+@media (prefers-color-scheme: dark) { .post-done { color: var(--green); } }
+
+/* admin */
+.admin-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 16px 0 48px; }
+@media (min-width: 820px) { .admin-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

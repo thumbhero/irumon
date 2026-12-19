@@ -32,6 +32,13 @@ POST /api/generate（app/api/generate/route.ts）
   - 要長期保存：在 Vercel 專案的 Storage（或 Marketplace）加入 Upstash Redis，環境變數會自動加上。
   - 看統計：設定 `ADMIN_CODE`，打開 `/api/interest?code=<ADMIN_CODE>`。
 
+## みんなの図鑑（投稿 → 審核 → 公開）
+
+- 生成完成後，若站上已開通圖鑑，角色下方會出現「みんなの図鑑に載せる」勾選框。勾選並按「図鑑に送る」後，原照片和角色圖會存進 Vercel Blob，資料存進 Upstash Redis，狀態是「確認待ち」。
+- 站主打開 `/admin`，輸入 `ADMIN_CODE`，按「承認して公開」後才會出現在首頁的「これまでに生まれたいるモン」。「却下」會一併刪除圖片。
+- 需要：Vercel Blob（`BLOB_READ_WRITE_TOKEN`）、Upstash Redis（`KV_REST_API_URL` / `KV_REST_API_TOKEN`）、`ADMIN_CODE`。少一個，投稿介面就不會出現，網站其他功能照常。
+- 注意：Blob 的圖片網址是公開的（含隨機字串，不容易猜到），確認待ち的圖片知道網址的人也看得到。
+
 ## 需要準備的 API key
 
 | 用途 | 服務 | 環境變數 |
