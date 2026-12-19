@@ -106,17 +106,21 @@ export default function Page() {
         await videoRef.current.play().catch(() => {});
       }
       setCam("on");
-      store.set("irumon-cam", true);
     } catch {
       setCam("denied");
     }
   }, []);
 
-  // Re-open the camera automatically for returning visitors who already allowed it.
+  // The camera only opens when the visitor asks for it; it closes when they leave the tab or the app.
   useEffect(() => {
-    if (tab === "find" && !photo && cam === "off" && store.get("irumon-cam", false)) startCamera(facing);
     if (tab !== "find") stopCamera();
-  }, [tab, photo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, stopCamera]);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) stopCamera(); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [stopCamera]);
 
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
 
@@ -293,6 +297,9 @@ export default function Page() {
             </>
           )}
         </div>
+      )}
+      {!photo && cam === "on" && (
+        <button className="vf-close" aria-label="カメラを閉じる" onClick={stopCamera}>×</button>
       )}
       <div className={`corners${step === "analyze" ? " scanning" : ""}`} aria-hidden="true"><i /><i /><i /><i /></div>
       {step === "analyze" && <div className="scanline" aria-hidden="true" />}
