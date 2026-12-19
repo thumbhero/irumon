@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BLOCKING_RISKS, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
+import { ARRANGE_FINISHES, BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
 import { captureVideo, cropForGallery, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
 import { GoodsSection } from "@/components/Goods";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
@@ -41,7 +41,7 @@ export default function Page() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const [finish, setFinish] = useState<Finish>("figure");
+  const [finish, setFinish] = useState<Finish>(DEFAULT_FINISH);
   const [step, setStep] = useState<Step>(null);
   const [error, setError] = useState("");
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
@@ -359,7 +359,12 @@ export default function Page() {
 
                 <p className="label">仕上げ</p>
                 <div className="chips" role="group" aria-label="仕上げ">
-                  {(Object.keys(FINISHES) as Finish[]).map((k) => (
+                  <button aria-pressed={finish === "mitate"} disabled={!!step}
+                    onClick={() => { setFinish("mitate"); generate(photo, analysis, "mitate", false); }}>見立て（そのまま）</button>
+                </div>
+                <p className="hint" style={{ margin: "10px 0 6px" }}>アレンジ</p>
+                <div className="chips" role="group" aria-label="アレンジ">
+                  {ARRANGE_FINISHES.map((k) => (
                     <button key={k} aria-pressed={finish === k} disabled={!!step}
                       onClick={() => { setFinish(k); generate(photo, analysis, k, false); }}>{FINISHES[k].label}</button>
                   ))}

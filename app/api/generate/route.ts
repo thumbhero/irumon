@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildCharacterPrompt, isFinish, type Analysis } from "@/lib/prompts";
+import { buildCharacterPrompt, isFinish, parseMitate, type Analysis } from "@/lib/prompts";
 import { generateImage, UpstreamError } from "@/lib/providers";
 import { checkRequest, readImage } from "@/lib/guard";
 
@@ -19,7 +19,8 @@ export async function POST(req: Request) {
   if (a.isHumanFace && process.env.ALLOW_HUMAN_FACES !== "true") {
     return NextResponse.json({ error: "人の顔は使えません" }, { status: 422 });
   }
-  const finish = isFinish(body.finish) ? body.finish : "figure";
+  a.mitate = parseMitate(a.mitate); // tolerate missing/odd fields from the client
+  const finish = isFinish(body.finish) ? body.finish : "mitate";
   const prompt = buildCharacterPrompt(a, finish, body.variation === true);
 
   try {

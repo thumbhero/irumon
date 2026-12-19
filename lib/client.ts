@@ -43,8 +43,7 @@ const overlap = (a: Box, b: Box) =>
 
 // The public gallery only gets the area around the face-like object (20% margin, 3:4), so passers-by,
 // plates, addresses and the like in the background are cut away. Anything sensitive left inside is
-// pixelated before upload. A logo printed on the object itself is left as is (only flagged), since
-// hiding it would hide the face.
+// pixelated before upload, including logos and car emblems on the object itself.
 export async function cropForGallery(p: Photo, a: Analysis): Promise<GalleryCrop> {
   const box = a.faceBox;
   const img = await loadImage(p.dataUrl);
@@ -78,8 +77,7 @@ export async function cropForGallery(p: Photo, a: Analysis): Promise<GalleryCrop
     const isIn = r.box ? overlap(r.box, cr) > 0 : r.inFaceBox;
     if (!isIn) { excluded.push(r.type); continue; }
     inside.push({ ...r, inFaceBox: true });
-    const onObject = r.type === "logo" && r.box && box && overlap(r.box, box) / (r.box.w * r.box.h) > 0.3;
-    if (r.box && BLUR_RISKS.includes(r.type) && !onObject) {
+    if (r.box && BLUR_RISKS.includes(r.type)) {
       // region in crop pixels, padded 15%
       const pw = r.box.w * 0.15, ph = r.box.h * 0.15;
       const rx = Math.max(cr.x, r.box.x - pw), ry = Math.max(cr.y, r.box.y - ph);
