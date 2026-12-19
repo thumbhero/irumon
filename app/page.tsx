@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ARRANGE_FINISHES, BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
-import { captureVideo, cropForGallery, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
+import { BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
+import { captureVideo, cropForGallery, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
 import { GoodsSection } from "@/components/Goods";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
 
@@ -157,7 +157,8 @@ export default function Page() {
     setStep("generate");
     setError("");
     try {
-      const r = await call<{ image: string }>("/api/generate", { image: p.b64, mime: "image/jpeg", analysis: a, finish: f, variation });
+      const ref = await maskLogos(p, a).catch(() => p); // logos / car emblems hidden before generation
+      const r = await call<{ image: string }>("/api/generate", { image: ref.b64, mime: "image/jpeg", analysis: a, finish: f, variation });
       if (my !== seq.current) return;
       setResult(r.image);
       setPosted("idle");
@@ -359,12 +360,7 @@ export default function Page() {
 
                 <p className="label">仕上げ</p>
                 <div className="chips" role="group" aria-label="仕上げ">
-                  <button aria-pressed={finish === "mitate"} disabled={!!step}
-                    onClick={() => { setFinish("mitate"); generate(photo, analysis, "mitate", false); }}>見立て（そのまま）</button>
-                </div>
-                <p className="hint" style={{ margin: "10px 0 6px" }}>アレンジ</p>
-                <div className="chips" role="group" aria-label="アレンジ">
-                  {ARRANGE_FINISHES.map((k) => (
+                  {(Object.keys(FINISHES) as Finish[]).map((k) => (
                     <button key={k} aria-pressed={finish === k} disabled={!!step}
                       onClick={() => { setFinish(k); generate(photo, analysis, k, false); }}>{FINISHES[k].label}</button>
                   ))}

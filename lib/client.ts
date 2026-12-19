@@ -141,3 +141,29 @@ export async function thumb(src: string, size = 280): Promise<string> {
   g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
   return c.toDataURL("image/jpeg", 0.8);
 }
+
+// Hide brand logos and car emblems in the reference photo before it goes to the image model,
+// so there is nothing to copy. Coarse pixelation with generous padding (boxes from the model are rough).
+export async function maskLogos(p: Photo, a: Analysis): Promise<Photo> {
+  const boxes = a.risks.filter((r) => r.type === "logo" && r.box).map((r) => r.box!) as Box[];
+  if (boxes.length === 0) return p;
+  const img = await loadImage(p.dataUrl);
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  for (const b of boxes) {
+    const pw = b.w * 0.25, ph = b.h * 0.25;
+    const x = Math.max(0, (b.x - pw) * c.width), y = Math.max(0, (b.y - ph) * c.height);
+    const w = Math.min(c.width - x, (b.w + 2 * pw) * c.width), h = Math.min(c.height - y, (b.h + 2 * ph) * c.height);
+    if (w < 2 || h < 2) continue;
+    const t = document.createElement("canvas");
+    t.width = Math.max(1, Math.round(w / Math.max(8, w / 5)));
+    t.height = Math.max(1, Math.round(h / Math.max(8, h / 5)));
+    t.getContext("2d")!.drawImage(c, x, y, w, h, 0, 0, t.width, t.height);
+    g.imageSmoothingEnabled = true; // soft blocks read as "plain surface" rather than a pattern
+    g.drawImage(t, 0, 0, t.width, t.height, x, y, w, h);
+  }
+  return fromCanvas(c);
+}
