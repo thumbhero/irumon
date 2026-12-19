@@ -6,6 +6,7 @@ import { captureVideo, cropForGallery, maskLogos, resize, thumb, toJpegB64, type
 import { GoodsSection } from "@/components/Goods";
 import { CardModal } from "@/components/CardModal";
 import { Scanner } from "@/components/Scanner";
+import { Battle, type Fighter } from "@/components/Battle";
 import { addFriend, fetchCard, readFriends, removeFriend, type Card, type Friend } from "@/lib/cards";
 import { VERSION } from "@/lib/version";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
@@ -64,6 +65,8 @@ export default function Page() {
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState("");
   const mineIdRef = useRef<string | null>(null);
+  const [battle, setBattle] = useState<{ you: Fighter; them: Fighter } | null>(null);
+  const [picking, setPicking] = useState<Friend | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -315,6 +318,14 @@ export default function Page() {
     }
   }, []);
 
+  function startBattle(f: Friend, m?: Mine) {
+    const them = { name: f.name, img: f.toyUrl, seed: f.id };
+    const pick = m || (mine.length === 1 ? mine[0] : undefined);
+    if (!pick) { setPicking(f); return; }
+    setPicking(null);
+    setBattle({ you: { name: pick.name, img: pick.toy, seed: pick.id }, them });
+  }
+
   const sendWants = (options: string[], email: string) =>
     call("/api/interest", { options, email, object: analysis?.object || "example" }).then(() => undefined);
 
@@ -532,17 +543,21 @@ export default function Page() {
             </section>
             <section className="card">
               <h2>ともだちの いるモン</h2>
-              <p className="hint" style={{ marginTop: 0 }}>ともだちのQRカードを読みこむと、ここに なかまが増えます。</p>
+              <p className="hint" style={{ marginTop: 0 }}>ともだちのQRカードを読みこむと、ここに なかまが増えます。なかまとは「たいせん」で あそべるよ。</p>
               <div className="row" style={{ marginTop: 0 }}>
                 <button className="accent" onClick={() => { setScanNote(""); setScanning(true); }}><CameraIcon /> QRを読む</button>
               </div>
               {scanNote && <p className="ok-msg" role="status">{scanNote}</p>}
+              {friends.length > 0 && mine.length === 0 && <p className="hint">たいせんするには、まず自分の いるモンを 見つけよう。</p>}
               {friends.length > 0 && (
                 <div className="mine-grid" style={{ marginTop: 12 }}>
                   {friends.map((f) => (
                     <figure key={f.id} className="mine friend">
                       <img src={f.toyUrl} alt={f.name} loading="lazy" />
                       <figcaption className="mine-cap"><strong>{f.name}</strong><span>{f.object}</span></figcaption>
+                      <div className="friend-acts">
+                        <button className="accent" disabled={mine.length === 0} onClick={() => startBattle(f)}>たいせん</button>
+                      </div>
                       <button className="friend-x" aria-label={`${f.name}を図鑑から外す`} onClick={() => setFriends(removeFriend(f.id))}>×</button>
                     </figure>
                   ))}
@@ -567,6 +582,24 @@ export default function Page() {
       </div>
       {cardView && <CardModal card={cardView.card} toySrc={cardView.toySrc} onClose={() => setCardView(null)} />}
       {scanning && <Scanner onFound={onScan} onClose={() => setScanning(false)} />}
+      {picking && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="いるモンをえらぶ" onClick={() => setPicking(null)}>
+          <div className="modal-body" onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: 0 }}>どの いるモンで たたかう？</h2>
+            <p className="hint" style={{ margin: "4px 0 0" }}>あいて：{picking.name}</p>
+            <div className="pick-list">
+              {mine.map((m) => (
+                <button key={m.id} className="mine" onClick={() => startBattle(picking, m)}>
+                  <img src={m.toy} alt={m.name} />
+                  <span className="mine-cap"><strong>{m.name}</strong></span>
+                </button>
+              ))}
+            </div>
+            <div className="row" style={{ justifyContent: "center" }}><button onClick={() => setPicking(null)}>やめる</button></div>
+          </div>
+        </div>
+      )}
+      {battle && <Battle you={battle.you} them={battle.them} onClose={() => setBattle(null)} />}
     </div>
   );
 }
