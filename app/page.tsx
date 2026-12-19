@@ -4,13 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BLOCKING_RISKS, DEFAULT_FINISH, FINISHES, RISK_LABELS, type Analysis, type Finish } from "@/lib/prompts";
 import { captureVideo, cropForGallery, maskLogos, resize, thumb, toJpegB64, type GalleryCrop, type Photo } from "@/lib/client";
 import { GoodsSection } from "@/components/Goods";
+import { CardModal } from "@/components/CardModal";
+import { Scanner } from "@/components/Scanner";
+import { addFriend, fetchCard, readFriends, removeFriend, type Card, type Friend } from "@/lib/cards";
+import { VERSION } from "@/lib/version";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
 
 type Tab = "find" | "found" | "me";
 type Step = "analyze" | "generate" | null;
 type Cam = "off" | "starting" | "on" | "denied" | "unsupported";
 type GalleryItem = { id: string; name: string; object: string; finish: string; photoUrl: string; toyUrl: string };
-type Mine = { id: string; name: string; object: string; toy: string; at: string };
+type Mine = { id: string; name: string; object: string; toy: string; at: string; catchphrase?: string; finish?: string; card?: Card };
 
 // Characters made so far, shown until the gallery has entries of its own.
 const EXAMPLES = [
@@ -53,6 +57,13 @@ export default function Page() {
   const [mine, setMine] = useState<Mine[]>([]);
   const [canShare, setCanShare] = useState(false);
   const [clearArm, setClearArm] = useState(false);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [cardView, setCardView] = useState<{ card: Card; toySrc: string } | null>(null);
+  const [cardBusy, setCardBusy] = useState<string | null>(null);
+  const [cardError, setCardError] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState("");
+  const mineIdRef = useRef<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -64,6 +75,7 @@ export default function Page() {
   useEffect(() => {
     setCode(store.get("irumon-code-v2", "") || (() => { try { return localStorage.getItem("irumon-code") || ""; } catch { return ""; } })());
     setMine(store.get<Mine[]>("irumon-mine", []));
+    setFriends(readFriends());
     setCanShare(typeof navigator !== "undefined" && "share" in navigator);
     const fromHash = () => {
       const h = location.hash.slice(1);
@@ -145,8 +157,10 @@ export default function Page() {
   }
 
   function remember(a: Analysis, img: string) {
+    const id = crypto.randomUUID();
+    mineIdRef.current = id;
     thumb(img).then((t) => {
-      const entry: Mine = { id: crypto.randomUUID(), name: a.name, object: a.object, toy: t, at: new Date().toISOString() };
+      const entry: Mine = { id, name: a.name, object: a.object, catchphrase: a.catchphrase, finish: FINISHES[finish]?.label, toy: t, at: new Date().toISOString() };
       setMine((v) => {
         let next = [entry, ...v].slice(0, 40);
         while (next.length && !store.set("irumon-mine", next)) next = next.slice(0, -1); // storage full: drop oldest
@@ -262,6 +276,45 @@ export default function Page() {
     } catch {}
   }
 
+  // ---------- cards (QR) ----------
+  function saveMine(next: Mine[]) {
+    setMine(next);
+    store.set("irumon-mine", next);
+  }
+
+  async function openCard(src: string, info: { name: string; object: string; catchphrase?: string; finish?: string }, mineId: string | null) {
+    setCardError("");
+    const existing = mineId ? mine.find((m) => m.id === mineId)?.card : undefined;
+    if (existing) { setCardView({ card: existing, toySrc: src }); return; }
+    setCardBusy(mineId || "result");
+    try {
+      const { card } = await call<{ card: Card }>("/api/card", {
+        toy: await toJpegB64(src, 640),
+        name: info.name, object: info.object, catchphrase: info.catchphrase || "", finish: info.finish || "",
+      });
+      if (mineId) saveMine(mine.map((m) => (m.id === mineId ? { ...m, card } : m)));
+      setCardView({ card, toySrc: src });
+    } catch (e) {
+      setCardError((e as Error).message);
+    } finally {
+      setCardBusy(null);
+    }
+  }
+
+  const onScan = useCallback(async (id: string) => {
+    setScanning(false);
+    setScanNote("よみこみ中…");
+    try {
+      if (store.get<Mine[]>("irumon-mine", []).some((m) => m.card?.id === id)) { setScanNote("これは自分のカードだよ"); return; }
+      const card = await fetchCard(id);
+      const r = addFriend(card);
+      setFriends(readFriends());
+      setScanNote(r === "added" ? `${card.name}が なかまになった！` : `${card.name}は もう図鑑にいるよ`);
+    } catch (e) {
+      setScanNote((e as Error).message);
+    }
+  }, []);
+
   const sendWants = (options: string[], email: string) =>
     call("/api/interest", { options, email, object: analysis?.object || "example" }).then(() => undefined);
 
@@ -373,7 +426,12 @@ export default function Page() {
                   <button className="accent" disabled={!!step} onClick={() => generate(photo, analysis, finish, true)}>別のキャラにする</button>
                   <a className="btn" href={result!} download={`${analysis!.name}.png`}>保存</a>
                   {canShare && <button onClick={share}>シェア</button>}
+                  <button disabled={!!step || cardBusy !== null}
+                    onClick={() => openCard(result!, { name: analysis!.name, object: analysis!.object, catchphrase: analysis!.catchphrase, finish: FINISHES[finish]?.label }, mineIdRef.current)}>
+                    {cardBusy === "result" ? "カードを作成中…" : "QRカードにする"}
+                  </button>
                 </div>
+                {cardError && tab === "find" && <p className="err" role="alert">{cardError}</p>}
 
                 {galleryOn && !step && (
                   <div className="post">
@@ -453,15 +511,16 @@ export default function Page() {
                 <p className="hint">まだいません。「さがす」で最初の1体を見つけよう！</p>
               ) : (
                 <>
-                  <p className="hint" style={{ marginTop: 0 }}>このスマホに保存されています。{mine.length}体</p>
+                  <p className="hint" style={{ marginTop: 0 }}>このスマホに保存されています。{mine.length}体。タップするとQRカードになります。</p>
                   <div className="mine-grid">
                     {mine.map((m) => (
-                      <figure key={m.id} className="mine">
+                      <button key={m.id} className="mine" disabled={cardBusy !== null} onClick={() => openCard(m.toy, m, m.id)}>
                         <img src={m.toy} alt={m.name} loading="lazy" />
-                        <figcaption><strong>{m.name}</strong><span>{new Date(m.at).toLocaleDateString("ja-JP")}</span></figcaption>
-                      </figure>
+                        <span className="mine-cap"><strong>{m.name}</strong><span>{cardBusy === m.id ? "カード作成中…" : new Date(m.at).toLocaleDateString("ja-JP")}</span></span>
+                      </button>
                     ))}
                   </div>
+                  {cardError && <p className="err" role="alert">{cardError}</p>}
                   <div className="row">
                     <button onClick={() => {
                       if (!clearArm) { setClearArm(true); return; }
@@ -472,9 +531,29 @@ export default function Page() {
               )}
             </section>
             <section className="card">
+              <h2>ともだちの いるモン</h2>
+              <p className="hint" style={{ marginTop: 0 }}>ともだちのQRカードを読みこむと、ここに なかまが増えます。</p>
+              <div className="row" style={{ marginTop: 0 }}>
+                <button className="accent" onClick={() => { setScanNote(""); setScanning(true); }}><CameraIcon /> QRを読む</button>
+              </div>
+              {scanNote && <p className="ok-msg" role="status">{scanNote}</p>}
+              {friends.length > 0 && (
+                <div className="mine-grid" style={{ marginTop: 12 }}>
+                  {friends.map((f) => (
+                    <figure key={f.id} className="mine friend">
+                      <img src={f.toyUrl} alt={f.name} loading="lazy" />
+                      <figcaption className="mine-cap"><strong>{f.name}</strong><span>{f.object}</span></figcaption>
+                      <button className="friend-x" aria-label={`${f.name}を図鑑から外す`} onClick={() => setFriends(removeFriend(f.id))}>×</button>
+                    </figure>
+                  ))}
+                </div>
+              )}
+            </section>
+            <section className="card">
               <h2>せってい</h2>
               <label className="hint" htmlFor="code2">アクセスコード</label>
               <input id="code2" type="password" value={code} placeholder="教えてもらったコード" autoComplete="off" onChange={(e) => saveCode(e.target.value)} />
+              <p className="hint">バージョン {VERSION}</p>
               <p className="hint">『いるモン』は、身のまわりに隠れている顔を見つけて、生成AIでオリジナルキャラクターにするあそびです。</p>
             </section>
           </>
@@ -486,6 +565,8 @@ export default function Page() {
           <path d="M0 52 C 110 22, 190 74, 290 46 S 380 40, 400 44 L400 90 L0 90Z" fill="#99c341" />
         </svg>
       </div>
+      {cardView && <CardModal card={cardView.card} toySrc={cardView.toySrc} onClose={() => setCardView(null)} />}
+      {scanning && <Scanner onFound={onScan} onClose={() => setScanning(false)} />}
     </div>
   );
 }

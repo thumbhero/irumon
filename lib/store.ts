@@ -177,3 +177,26 @@ export async function getScenes(): Promise<Record<string, string>> {
 export async function setScene(id: string, url: string) {
   await redis([["HSET", SCENES_KEY, id, url]]);
 }
+
+// ---------- character cards (shared by QR; never listed publicly) ----------
+
+export type Card = {
+  id: string;
+  name: string;
+  object: string;
+  catchphrase: string;
+  finish: string;
+  toyUrl: string;
+  createdAt: string;
+};
+
+const CARD = (id: string) => `irumon:card:${id}`;
+
+export async function addCard(c: Card) {
+  await redis([["SET", CARD(c.id), JSON.stringify(c)]]);
+}
+
+export async function getCard(id: string): Promise<Card | null> {
+  const [v] = (await redis([["GET", CARD(id)]])) as [string | null];
+  return v ? JSON.parse(v) : null;
+}
