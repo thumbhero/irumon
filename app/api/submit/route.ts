@@ -3,6 +3,7 @@ import { checkRequest, readImage } from "@/lib/guard";
 import { hasStore, addEntry } from "@/lib/store";
 import { hasMedia, saveImage } from "@/lib/media";
 import { BLOCKING_RISKS, RISK_TYPES, parseRisks } from "@/lib/prompts";
+import { stripB64 } from "@/lib/metadata";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -11,11 +12,6 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
 const types = (v: unknown) =>
   Array.isArray(v) ? [...new Set(v.filter((t): t is string => (RISK_TYPES as readonly string[]).includes(t as string)))] : [];
 
-// Uploads are re-encoded in the browser, which drops EXIF (GPS, camera). Refuse anything that still carries it.
-function hasExif(b64: string) {
-  const head = Buffer.from(b64.slice(0, 90000), "base64");
-  return head.includes(Buffer.from("Exif\0\0", "binary"));
-}
 
 // A visitor asks to add their character to the public gallery. It stays hidden until the owner approves it.
 export async function POST(req: Request) {
@@ -30,9 +26,10 @@ export async function POST(req: Request) {
   if (!photo || !toy || !name || body?.consent !== true) {
     return NextResponse.json({ error: "リクエストが不正です" }, { status: 400 });
   }
-  if (hasExif(photo.b64) || hasExif(toy.b64)) {
-    return NextResponse.json({ error: "位置情報つきの画像は受け付けられません" }, { status: 400 });
-  }
+  // Drop any metadata (GPS, camera, etc.) before storing. Browsers such as iOS Safari add a small
+  // EXIF block even to canvas-made JPEGs, so stripping is more reliable than rejecting.
+  photo.b64 = stripB64(photo.b64);
+  toy.b64 = stripB64(toy.b64);
   // Only risks inside the published crop matter; the rest was cropped away.
   const inside = parseRisks(body.risks).filter((r) => r.inFaceBox).map((r) => r.type);
   if (inside.some((t) => BLOCKING_RISKS.includes(t))) {
