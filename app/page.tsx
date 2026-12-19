@@ -9,13 +9,14 @@ import { Scanner } from "@/components/Scanner";
 import { Battle, type Fighter } from "@/components/Battle";
 import { addFriend, fetchCard, readFriends, removeFriend, type Card, type Friend } from "@/lib/cards";
 import { VERSION } from "@/lib/version";
+import { levelOf } from "@/lib/level";
 import { CameraIcon, FlipIcon, ImageIcon, PinIcon, UserIcon } from "@/components/Icons";
 
 type Tab = "find" | "found" | "me";
 type Step = "analyze" | "generate" | null;
 type Cam = "off" | "starting" | "on" | "denied" | "unsupported";
 type GalleryItem = { id: string; name: string; object: string; finish: string; photoUrl: string; toyUrl: string };
-type Mine = { id: string; name: string; object: string; toy: string; at: string; catchphrase?: string; finish?: string; card?: Card };
+type Mine = { id: string; name: string; object: string; toy: string; at: string; catchphrase?: string; finish?: string; card?: Card; xp?: number };
 
 // Characters made so far, shown until the gallery has entries of its own.
 const EXAMPLES = [
@@ -65,7 +66,7 @@ export default function Page() {
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState("");
   const mineIdRef = useRef<string | null>(null);
-  const [battle, setBattle] = useState<{ you: Fighter; them: Fighter } | null>(null);
+  const [battle, setBattle] = useState<{ you: Fighter; them: Fighter; mineId: string; xp: number } | null>(null);
   const [picking, setPicking] = useState<Friend | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -319,11 +320,24 @@ export default function Page() {
   }, []);
 
   function startBattle(f: Friend, m?: Mine) {
-    const them = { name: f.name, img: f.toyUrl, seed: f.id };
     const pick = m || (mine.length === 1 ? mine[0] : undefined);
     if (!pick) { setPicking(f); return; }
     setPicking(null);
-    setBattle({ you: { name: pick.name, img: pick.toy, seed: pick.id }, them });
+    const lv = levelOf(pick.xp);
+    // The computer-controlled friend fights at your level, so every match stays close.
+    setBattle({
+      you: { name: pick.name, img: pick.toy, seed: pick.id, lv },
+      them: { name: f.name, img: f.toyUrl, seed: f.id, lv },
+      mineId: pick.id, xp: pick.xp || 0,
+    });
+  }
+
+  function addXp(mineId: string, gain: number) {
+    const list = store.get<Mine[]>("irumon-mine", []);
+    saveMine(list.map((x) => (x.id === mineId ? { ...x, xp: (x.xp || 0) + gain } : x)));
+    const xp = (list.find((x) => x.id === mineId)?.xp || 0) + gain;
+    const lv = levelOf(xp);
+    setBattle((b) => (b && b.mineId === mineId ? { ...b, you: { ...b.you, lv }, them: { ...b.them, lv } } : b));
   }
 
   const sendWants = (options: string[], email: string) =>
@@ -527,6 +541,7 @@ export default function Page() {
                     {mine.map((m) => (
                       <button key={m.id} className="mine" disabled={cardBusy !== null} onClick={() => openCard(m.toy, m, m.id)}>
                         <img src={m.toy} alt={m.name} loading="lazy" />
+                        <span className="mine-lv">Lv.{levelOf(m.xp)}</span>
                         <span className="mine-cap"><strong>{m.name}</strong><span>{cardBusy === m.id ? "カード作成中…" : new Date(m.at).toLocaleDateString("ja-JP")}</span></span>
                       </button>
                     ))}
@@ -591,6 +606,7 @@ export default function Page() {
               {mine.map((m) => (
                 <button key={m.id} className="mine" onClick={() => startBattle(picking, m)}>
                   <img src={m.toy} alt={m.name} />
+                  <span className="mine-lv">Lv.{levelOf(m.xp)}</span>
                   <span className="mine-cap"><strong>{m.name}</strong></span>
                 </button>
               ))}
@@ -599,7 +615,7 @@ export default function Page() {
           </div>
         </div>
       )}
-      {battle && <Battle you={battle.you} them={battle.them} onClose={() => setBattle(null)} />}
+      {battle && <Battle you={battle.you} them={battle.them} xp={battle.xp} onResult={(g) => addXp(battle.mineId, g)} onClose={() => setBattle(null)} />}
     </div>
   );
 }

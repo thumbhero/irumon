@@ -2,22 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cutoutWhite } from "@/lib/client";
+import { XP_LOSE, XP_WIN, levelOf, maxHp, powerBonus, progress } from "@/lib/level";
 
-export type Fighter = { name: string; img: string; seed: string };
+export type Fighter = { name: string; img: string; seed: string; lv: number };
 
 type Phase = "intro" | "aim" | "youHit" | "wait" | "dodge" | "themHit" | "end";
 type Pop = { side: "you" | "them"; text: string; key: number };
 
-const HP = 60;
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const power = (f: Fighter) => 10 + (hash(f.seed) % 5); // 10–14, fixed per character
+const power = (f: Fighter) => 10 + (hash(f.seed) % 5) + powerBonus(f.lv); // 10–14 base, fixed per character, + level
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // One-phone battle against a friend's character (computer-controlled). Two timing taps:
 // stop the marker in the middle to attack, tap when "よけて！" shows to dodge.
-export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; onClose: () => void }) {
-  const [hp, setHpState] = useState({ you: HP, them: HP });
-  const hpRef = useRef({ you: HP, them: HP });
+export function Battle({ you, them, xp, onResult, onClose }: {
+  you: Fighter; them: Fighter; xp: number; onResult: (gain: number) => void; onClose: () => void;
+}) {
+  const HPS = { you: maxHp(you.lv), them: maxHp(them.lv) };
+  const [gain, setGain] = useState<{ amount: number; before: number } | null>(null);
+  const [hp, setHpState] = useState({ you: maxHp(you.lv), them: maxHp(them.lv) });
+  const hpRef = useRef({ you: maxHp(you.lv), them: maxHp(them.lv) });
   const setHp = (v: { you: number; them: number }) => { hpRef.current = v; setHpState(v); };
   const [phase, setPhase] = useState<Phase>("intro");
   const [msg, setMsg] = useState(`${them.name}が あらわれた！`);
@@ -71,11 +75,12 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
   }, [phase]);
 
   const start = useCallback(() => {
-    setHp({ you: HP, them: HP });
+    setHp({ you: maxHp(you.lv), them: maxHp(them.lv) });
     setWinner(null);
+    setGain(null);
     setMsg("まんなかで とめて こうげき！");
     go("aim");
-  }, []);
+  }, [you.lv, them.lv]);
 
   useEffect(() => {
     const t = setTimeout(start, 1400);
@@ -109,9 +114,17 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
     setTimeout(() => {
       if (!alive.current) return;
       setHit(null);
-      if (next.you <= 0) { setWinner("them"); setMsg(`${them.name}の かち！`); go("end"); }
+      if (next.you <= 0) { setWinner("them"); setMsg(`${them.name}の かち！`); finish(false); go("end"); }
       else { setMsg("まんなかで とめて こうげき！"); go("aim"); }
     }, 900);
+  }
+
+  const xpRef = useRef(xp);
+  function finish(won: boolean) {
+    const amount = won ? XP_WIN : XP_LOSE;
+    setGain({ amount, before: xpRef.current });
+    xpRef.current += amount;
+    onResult(amount);
   }
 
   function tap() {
@@ -130,7 +143,7 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
       setTimeout(() => {
         if (!alive.current) return;
         setHit(null);
-        if (next.them <= 0) { setWinner("you"); setMsg(`${you.name}の かち！`); go("end"); }
+        if (next.them <= 0) { setWinner("you"); setMsg(`${you.name}の かち！`); finish(true); go("end"); }
         else enemyTurn(next);
       }, 900);
     } else if (p === "wait") {
@@ -141,8 +154,8 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
     }
   }
 
-  const pct = (v: number) => Math.round((v / HP) * 100);
-  const tone = (v: number) => (v / HP > 0.5 ? "ok" : v / HP > 0.2 ? "mid" : "low");
+  const pct = (side: "you" | "them") => Math.round((hp[side] / HPS[side]) * 100);
+  const tone = (side: "you" | "them") => (hp[side] / HPS[side] > 0.5 ? "ok" : hp[side] / HPS[side] > 0.2 ? "mid" : "low");
   const label = phase === "aim" ? "こうげき！" : phase === "dodge" ? "よける！" : phase === "wait" ? "かまえて…" : "…";
 
   const fighter = (side: "you" | "them", f: Fighter) => {
@@ -171,9 +184,10 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
       <div className="bt-plate-top">
         <span className="bt-tag">{side === "you" ? "じぶん" : "あいて"}</span>
         <strong>{f.name}</strong>
+        <span className="bt-lv">Lv.{f.lv}</span>
       </div>
-      <div className="bt-bar"><i className={tone(hp[side])} style={{ width: `${pct(hp[side])}%` }} /></div>
-      <span className="bt-num">HP {hp[side]}<small>/{HP}</small></span>
+      <div className="bt-bar"><i className={tone(side)} style={{ width: `${pct(side)}%` }} /></div>
+      <span className="bt-num">HP {hp[side]}<small>/{HPS[side]}</small></span>
     </div>
   );
 
@@ -200,6 +214,20 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
           {phase === "end" ? (
             <div className="bt-end">
               <p className={`bt-result ${winner}`}>{winner === "you" ? "🏅 やったね！" : "おしい！ もう一回？"}</p>
+              {gain && (() => {
+                const before = levelOf(gain.before), after = progress(gain.before + gain.amount);
+                return (
+                  <div className="bt-xp">
+                    <div className="bt-xp-top">
+                      <span>けいけんち <b>+{gain.amount}</b></span>
+                      <span className="bt-lv">Lv.{after.lv}</span>
+                    </div>
+                    <div className="bt-xp-bar"><i style={{ width: `${Math.round(after.ratio * 100)}%` }} /></div>
+                    {after.lv > before ? <p className="bt-lvup">レベルアップ！ Lv.{before} → Lv.{after.lv}</p>
+                      : <p className="bt-xp-note">{after.toNext > 0 ? `つぎのレベルまで あと ${after.toNext}` : "さいこうレベル！"}</p>}
+                  </div>
+                );
+              })()}
               <div className="bt-end-row">
                 <button className="bt-btn small" onClick={start}>もう一回</button>
                 <button className="bt-ghost" onClick={onClose}>おわる</button>

@@ -391,3 +391,13 @@ button:focus:not(:focus-visible) { outline: none; }
   .bt-tip { display: none; }
   .bt-plate-top strong { font-size: 15px; }
 }
+.bt-lv { flex: none; margin-left: auto; font-size: 12px; font-weight: 900; color: var(--teal); background: #fff3c4; border: 2px solid var(--yellow); border-radius: 99px; padding: 0 7px; font-variant-numeric: tabular-nums; }
+.bt-xp { background: #f6f1e4; border-radius: 16px; padding: 10px 12px; display: grid; gap: 6px; }
+.bt-xp-top { display: flex; align-items: center; font-weight: 700; color: var(--teal); }
+.bt-xp-top b { color: var(--acc); font-size: 18px; }
+.bt-xp-bar { height: 10px; border-radius: 99px; background: #e4dccb; overflow: hidden; }
+.bt-xp-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f9d648, #e97d32); animation: bt-grow .9s ease-out; }
+.bt-lvup { margin: 0; text-align: center; font-weight: 900; font-size: 18px; color: #fff; background: linear-gradient(90deg, #e97d32, #f2b234); border-radius: 12px; padding: 6px; animation: bt-vs .5s cubic-bezier(.3,1.6,.5,1); }
+.bt-xp-note { margin: 0; font-size: 13px; color: var(--mut); text-align: center; }
+@keyframes bt-grow { from { width: 0; } }
+.mine-lv { position: absolute; top: 6px; left: 6px; font-size: 11px; font-weight: 900; color: var(--teal); background: rgba(255,243,196,.95); border: 2px solid var(--yellow); border-radius: 99px; padding: 0 6px; line-height: 1.5; }
