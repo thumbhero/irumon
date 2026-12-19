@@ -284,17 +284,12 @@ export default function Page() {
       )}
       {!photo && cam !== "on" && (
         <div className="vf-empty">
-          {cam === "starting" ? <p>カメラを準備しています…</p> : cam === "denied" || cam === "unsupported" ? (
-            <>
-              <p>カメラが使えないみたい。<br />アルバムから写真を選んでね。</p>
-              <button className="vf-btn" onClick={() => fileRef.current?.click()}>アルバムから選ぶ</button>
-            </>
+          {cam === "starting" ? (
+            <p>カメラを準備しています…</p>
+          ) : cam === "denied" || cam === "unsupported" ? (
+            <p>カメラが使えないみたい。<br />左下のボタンからアルバムの写真を選んでね。</p>
           ) : (
-            <>
-              <img src="/logo.png" alt="" className="vf-logo" />
-              <p>身のまわりに隠れている<br />「顔」をさがそう！</p>
-              <button className="vf-btn" onClick={() => startCamera(facing)}>カメラをひらく</button>
-            </>
+            <p>身のまわりに隠れている<br />「顔」をさがそう！<br /><span className="vf-hint">下のボタンでカメラをひらこう</span></p>
           )}
         </div>
       )}
@@ -317,7 +312,9 @@ export default function Page() {
   const controls = (
     <div className="controls">
       <button className="round" aria-label="アルバムから選ぶ" onClick={() => fileRef.current?.click()} disabled={!!step}><ImageIcon /></button>
-      <button className="shutter" aria-label={photo ? "もう一度さがす" : "撮影する"} onClick={shutter} disabled={!!step}>
+      <button className={`shutter${!photo && cam !== "on" && !step ? " invite" : ""}`}
+        aria-label={photo ? "もう一度さがす" : cam === "on" ? "撮影する" : cam === "denied" || cam === "unsupported" ? "アルバムから選ぶ" : "カメラをひらく"}
+        onClick={shutter} disabled={!!step || cam === "starting"}>
         <span>{photo && !step ? <FlipIcon size={30} /> : <CameraIcon size={34} />}</span>
       </button>
       <button className="round" aria-label="カメラを切り替える" onClick={flip} disabled={!!step || !!photo}><FlipIcon /></button>
