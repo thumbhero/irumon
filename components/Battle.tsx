@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cutoutWhite } from "@/lib/client";
 
 export type Fighter = { name: string; img: string; seed: string };
 
@@ -24,6 +25,8 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
   const [hit, setHit] = useState<"you" | "them" | null>(null);
   const [pops, setPops] = useState<Pop[]>([]);
   const [winner, setWinner] = useState<"you" | "them" | null>(null);
+  const [fx, setFx] = useState<{ side: "you" | "them"; word: string; crit: boolean; key: number } | null>(null);
+  const [cut, setCut] = useState<{ you?: string; them?: string }>({});
   const posRef = useRef(0);
   const phaseRef = useRef<Phase>("intro");
   const dodgeAt = useRef(0);
@@ -39,6 +42,18 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
   };
 
   useEffect(() => () => { alive.current = false; }, []);
+
+  // Stand the characters on the stage: remove their white studio backgrounds when possible.
+  useEffect(() => {
+    cutoutWhite(you.img, 480).then((u) => setCut((c) => ({ ...c, you: u }))).catch(() => {});
+    cutoutWhite(them.img, 480).then((u) => setCut((c) => ({ ...c, them: u }))).catch(() => {});
+  }, [you.img, them.img]);
+
+  const spark = (side: "you" | "them", word: string, crit = false) => {
+    const key = ++n.current;
+    setFx({ side, word, crit, key });
+    setTimeout(() => setFx((f) => (f?.key === key ? null : f)), 700);
+  };
 
   // marker sweep while aiming
   useEffect(() => {
@@ -88,7 +103,7 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
     else if (dt !== null && dt < 450) { dmg = 0; setMsg("ひらり！ よけた！"); }
     else if (dt !== null) { dmg = Math.round(dmg / 2); setMsg("ちょっと よけた！"); }
     else setMsg("ポカッ！");
-    if (dmg > 0) { setHit("you"); pop("you", `-${dmg}`); } else pop("you", "ミス");
+    if (dmg > 0) { setHit("you"); pop("you", `-${dmg}`); spark("you", dmg >= 10 ? "ドカッ" : "ポカッ"); } else pop("you", "ミス");
     const next = { ...cur, you: Math.max(0, cur.you - dmg) };
     setHp(next);
     setTimeout(() => {
@@ -109,6 +124,7 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
       setMsg(crit ? "クリティカル！" : acc > 0.6 ? "ドーン！" : "ぺちっ");
       setHit("them");
       pop("them", `-${dmg}`);
+      spark("them", crit ? "クリティカル" : acc > 0.6 ? "ドーン" : "ぺちっ", crit);
       const next = { ...hpRef.current, them: Math.max(0, hpRef.current.them - dmg) };
       setHp(next);
       setTimeout(() => {
@@ -125,46 +141,85 @@ export function Battle({ you, them, onClose }: { you: Fighter; them: Fighter; on
     }
   }
 
-  const bar = (v: number) => `${(v / HP) * 100}%`;
-  const label = phase === "aim" ? "こうげき！" : phase === "dodge" || phase === "wait" ? "よける！" : "…";
+  const pct = (v: number) => Math.round((v / HP) * 100);
+  const tone = (v: number) => (v / HP > 0.5 ? "ok" : v / HP > 0.2 ? "mid" : "low");
+  const label = phase === "aim" ? "こうげき！" : phase === "dodge" ? "よける！" : phase === "wait" ? "かまえて…" : "…";
+
+  const fighter = (side: "you" | "them", f: Fighter) => {
+    const src = cut[side];
+    const lunge = (side === "you" && phase === "youHit") || (side === "them" && phase === "dodge");
+    return (
+      <div className={`bt-spot ${side}`}>
+        <div className="bt-plat" aria-hidden="true" />
+        <div className={`bt-fig ${hit === side ? "hit" : ""} ${winner && winner !== side ? "down" : ""} ${lunge ? "lunge" : ""} ${src ? "cut" : "boxed"}`}>
+          <img src={src || f.img} alt={f.name} draggable={false} />
+          {side === "them" && (phase === "wait" || phase === "dodge") && <span className={`bt-warn ${phase === "dodge" ? "now" : ""}`} aria-hidden="true">!</span>}
+          {fx?.side === side && (
+            <span key={fx.key} className={`bt-spark ${fx.crit ? "crit" : ""}`} aria-hidden="true">
+              <svg viewBox="0 0 100 100"><path d="M50 2 61 32 94 22 72 47 98 66 64 66 66 98 47 74 24 96 30 64 2 58 30 44 10 18 40 30Z" /></svg>
+              <em>{fx.word}</em>
+            </span>
+          )}
+          {pops.filter((x) => x.side === side).map((x) => <b key={x.key} className="bt-pop">{x.text}</b>)}
+        </div>
+      </div>
+    );
+  };
+
+  const plate = (side: "you" | "them", f: Fighter) => (
+    <div className={`bt-plate ${side}`}>
+      <div className="bt-plate-top">
+        <span className="bt-tag">{side === "you" ? "じぶん" : "あいて"}</span>
+        <strong>{f.name}</strong>
+      </div>
+      <div className="bt-bar"><i className={tone(hp[side])} style={{ width: `${pct(hp[side])}%` }} /></div>
+      <span className="bt-num">HP {hp[side]}<small>/{HP}</small></span>
+    </div>
+  );
 
   return (
-    <div className="modal battle" role="dialog" aria-modal="true" aria-label="たいせん">
+    <div className={`modal battle ${hit ? "shake" : ""}`} role="dialog" aria-modal="true" aria-label="たいせん">
       <div className="bt">
-        <button className="vf-close" aria-label="やめる" onClick={onClose}>×</button>
-        <div className="bt-side them">
-          <div className="bt-hp"><span>{them.name}</span><i style={{ width: bar(hp.them) }} /></div>
-          <div className={`bt-fig ${hit === "them" ? "hit" : ""} ${winner === "you" ? "down" : ""} ${phase === "dodge" ? "lunge" : ""}`}>
-            <img src={them.img} alt={them.name} />
-            {pops.filter((x) => x.side === "them").map((x) => <b key={x.key} className="bt-pop">{x.text}</b>)}
-          </div>
-        </div>
-        <p className="bt-msg" role="status" aria-live="polite">{msg}</p>
-        <div className="bt-side you">
-          <div className={`bt-fig ${hit === "you" ? "hit" : ""} ${winner === "them" ? "down" : ""} ${phase === "youHit" ? "lunge" : ""}`}>
-            <img src={you.img} alt={you.name} />
-            {pops.filter((x) => x.side === "you").map((x) => <b key={x.key} className="bt-pop">{x.text}</b>)}
-          </div>
-          <div className="bt-hp"><span>{you.name}</span><i style={{ width: bar(hp.you) }} /></div>
-        </div>
-        {phase === "end" ? (
-          <div className="bt-ctl">
-            <p className="bt-result">{winner === "you" ? "やったね！" : "おしい！ もう一回？"}</p>
-            <div className="row" style={{ justifyContent: "center" }}>
-              <button className="accent" onClick={start}>もう一回</button>
-              <button onClick={onClose}>おわる</button>
+        <div className="bt-stage">
+          <div className="bt-sky" aria-hidden="true"><span className="c1" /><span className="c2" /><span className="sun" /></div>
+          <button className="bt-x" aria-label="やめる" onClick={onClose}>×</button>
+          {plate("them", them)}
+          {fighter("them", them)}
+          {fighter("you", you)}
+          {plate("you", you)}
+          {phase === "intro" && (
+            <div className="bt-vs" aria-hidden="true">
+              <span className="l">{you.name}</span><b>VS</b><span className="r">{them.name}</span>
             </div>
-          </div>
-        ) : (
-          <div className="bt-ctl">
-            <div className={`bt-meter ${phase === "aim" ? "" : "off"}`} aria-hidden="true">
-              <span className="z2" /><span className="z1" /><i style={{ left: `${pos * 100}%` }} />
+          )}
+          {winner === "you" && <div className="bt-confetti" aria-hidden="true">{Array.from({ length: 28 }, (_, k) => <i key={k} style={{ ["--x" as string]: `${(k * 37) % 100}%`, ["--d" as string]: `${(k % 7) * 0.12}s`, ["--c" as string]: ["#e97d32", "#99c341", "#f9d648", "#275a58", "#f2a7b8"][k % 5] }} />)}</div>}
+        </div>
+
+        <div className="bt-box">
+          <p className="bt-msg" role="status" aria-live="polite">{msg}</p>
+          {phase === "end" ? (
+            <div className="bt-end">
+              <p className={`bt-result ${winner}`}>{winner === "you" ? "🏅 やったね！" : "おしい！ もう一回？"}</p>
+              <div className="bt-end-row">
+                <button className="bt-btn small" onClick={start}>もう一回</button>
+                <button className="bt-ghost" onClick={onClose}>おわる</button>
+              </div>
             </div>
-            <button className={`bt-btn ${phase === "dodge" ? "cue" : ""}`} disabled={phase === "intro" || phase === "youHit" || phase === "themHit"} onPointerDown={tap}>
-              {label}
-            </button>
-          </div>
-        )}
+          ) : (
+            <>
+              <div className={`bt-meter ${phase === "aim" ? "" : "off"}`} aria-hidden="true">
+                <span className="z2" /><span className="z1" />
+                <span className="tick" style={{ left: "25%" }} /><span className="tick" style={{ left: "75%" }} />
+                <i style={{ left: `${pos * 100}%` }} />
+              </div>
+              <button className={`bt-btn ${phase === "dodge" ? "cue" : ""} ${phase === "wait" ? "wait" : ""}`}
+                disabled={phase === "intro" || phase === "youHit" || phase === "themHit"} onPointerDown={tap}>
+                {label}
+              </button>
+              <p className="bt-tip">{phase === "aim" ? "黄色のまんなかで とめよう" : phase === "wait" || phase === "dodge" ? "「！」が光ったら すぐタップ" : "\u00a0"}</p>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

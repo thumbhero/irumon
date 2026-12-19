@@ -109,6 +109,8 @@ export async function cropForGallery(p: Photo, a: Analysis): Promise<GalleryCrop
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const i = new Image();
+    // Remote images (e.g. Vercel Blob) must be CORS-loaded so canvas can read their pixels.
+    if (/^https?:/.test(src) && !src.startsWith(location.origin)) i.crossOrigin = "anonymous";
     i.onload = () => res(i);
     i.onerror = rej;
     i.src = src;
