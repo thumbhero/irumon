@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SURVEY, type Answers } from "@/lib/survey";
+import { SURVEY, visible, type Answers } from "@/lib/survey";
 
 const KEY = "irumon-survey", DEVICE = "irumon-device";
 
@@ -16,7 +16,7 @@ function deviceId() {
   } catch { return ""; }
 }
 
-// Optional parent survey on マイページ (about a minute). Answers are anonymous and only
+// Optional survey (parents, or adults playing on their own) on マイページ (about a minute). Answers are anonymous and only
 // seen as totals by the owner.
 export function Survey() {
   const [answers, setAnswers] = useState<Answers>({});
@@ -42,7 +42,7 @@ export function Survey() {
   async function send() {
     setBusy(true); setError("");
     try {
-      const r = await fetch("/api/survey", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ answers, device: deviceId() }) });
+      const r = await fetch("/api/survey", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ answers: Object.fromEntries(SURVEY.filter((q) => visible(q, answers)).map((q) => [q.id, answers[q.id] || []])), device: deviceId() }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "送信できませんでした");
       try { localStorage.setItem(KEY, JSON.stringify({ answers, at: new Date().toISOString() })); } catch {}
@@ -54,11 +54,11 @@ export function Survey() {
     }
   }
 
-  const answered = Object.values(answers).filter((v) => v.length).length;
+  const answered = SURVEY.filter((q) => visible(q, answers) && (answers[q.id] || []).length).length;
 
   return (
     <section className="card survey">
-      <h2>保護者アンケート <small>任意・1分</small></h2>
+      <h2>かんたんアンケート <small>任意・1分</small></h2>
       {done && !open ? (
         <>
           <p className="ok-msg" style={{ marginTop: 0 }}>ご協力ありがとうございました！</p>
@@ -71,7 +71,7 @@ export function Survey() {
         </>
       ) : (
         <>
-          {SURVEY.map((q) => (
+          {SURVEY.filter((q) => visible(q, answers)).map((q) => (
             <fieldset key={q.id} className="sv-q">
               <legend>{q.label}</legend>
               <div className="sv-opts">

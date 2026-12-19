@@ -111,13 +111,13 @@ export default function Admin() {
         onChange={(e) => { setCode(e.target.value); try { localStorage.setItem("irumon-admin", e.target.value); } catch {} }} />
       {survey && (
         <details className="panel" style={{ marginTop: 16 }}>
-          <summary style={{ fontWeight: 700, cursor: "pointer" }}>保護者アンケートの集計（{survey.responses}件）</summary>
+          <summary style={{ fontWeight: 700, cursor: "pointer" }}>アンケートの集計（{survey.responses}件）</summary>
           {SURVEY.map((q) => {
             const t = survey.totals[q.id] || {};
             const max = Math.max(1, ...Object.values(t));
             return (
               <div key={q.id} style={{ marginTop: 12 }}>
-                <strong style={{ fontSize: 14 }}>{q.label}</strong>
+                <strong style={{ fontSize: 14 }}>{q.label}{q.when ? `（${q.when.in.map((v) => SURVEY.find((x) => x.id === q.when!.q)?.options.find((o) => o.id === v)?.label).join("・")}のみ）` : ""}</strong>
                 {q.options.map((o) => (
                   <div key={o.id} className="sv-bar">
                     <span>{o.label}</span>
