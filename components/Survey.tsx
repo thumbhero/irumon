@@ -66,7 +66,7 @@ export function Survey() {
         </>
       ) : !open ? (
         <>
-          <p className="hint" style={{ marginTop: 0 }}>これからの いるモンづくりの参考にさせてください。お名前などは聞きません。</p>
+          <p className="hint" style={{ marginTop: 0 }}>大学の授業での事業検討の参考にさせてください。お名前などは聞きません。</p>
           <button className="accent" onClick={() => setOpen(true)}>こたえる</button>
         </>
       ) : (
@@ -91,9 +91,12 @@ export function Survey() {
             <button className="accent" disabled={busy || answered === 0} onClick={send}>{busy ? "送信中…" : "送信する"}</button>
             <button onClick={() => setOpen(false)}>あとで</button>
           </div>
-          <p className="hint">回答は匿名で、全体の集計としてだけ使います。</p>
         </>
       )}
+      <p className="sv-note">
+        このアンケートは、早稲田大学ビジネススクール モジュール「事業創造とアントレプレナー」の授業での事業検討のためだけに行っています。
+        回答は匿名で、全体の集計として授業内でのみ使い、外部に提供することはありません。授業の終了後、すみやかに削除します。
+      </p>
     </section>
   );
 }

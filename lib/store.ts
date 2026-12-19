@@ -292,3 +292,7 @@ export async function readSurvey(): Promise<{ answers: Record<string, string[]>;
   else if (v && typeof v === "object") for (const x of Object.values(v)) vals.push(String(x));
   return vals.map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean);
 }
+
+export async function clearSurvey() {
+  await redis([["DEL", SURVEY_KEY]]);
+}

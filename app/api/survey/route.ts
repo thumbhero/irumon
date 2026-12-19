@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkRequest } from "@/lib/guard";
 import { readSession } from "@/lib/session";
-import { hasStore, readSurvey, saveSurvey } from "@/lib/store";
+import { clearSurvey, hasStore, readSurvey, saveSurvey } from "@/lib/store";
 import { SURVEY, cleanAnswers } from "@/lib/survey";
 
 export const runtime = "nodejs";
@@ -39,4 +39,12 @@ export async function GET(req: Request) {
   for (const q of SURVEY) totals[q.id] = Object.fromEntries(q.options.map((o) => [o.id, 0]));
   for (const r of all) for (const [q, opts] of Object.entries(r.answers || {})) for (const o of opts) if (totals[q]?.[o] !== undefined) totals[q][o]++;
   return NextResponse.json({ responses: all.length, totals });
+}
+
+// Owner only: delete every answer (after the course ends).
+export async function DELETE(req: Request) {
+  const admin = process.env.ADMIN_CODE;
+  if (!admin || req.headers.get("x-admin-code") !== admin) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (hasStore()) await clearSurvey();
+  return NextResponse.json({ ok: true });
 }

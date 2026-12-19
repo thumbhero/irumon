@@ -72,6 +72,13 @@ export default function Admin() {
 
   // two-tap delete instead of window.confirm (works everywhere)
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [svArm, setSvArm] = useState(false);
+  async function clearSurveyAll() {
+    if (!svArm) { setSvArm(true); return; }
+    setSvArm(false);
+    const r = await fetch("/api/survey", { method: "DELETE", headers: { "x-admin-code": code } });
+    if (r.ok) setSurvey({ responses: 0, totals: {} });
+  }
   const [survey, setSurvey] = useState<{ responses: number; totals: Record<string, Record<string, number>> } | null>(null);
   useEffect(() => {
     if (!code) return;
@@ -121,6 +128,10 @@ export default function Admin() {
               </div>
             );
           })}
+          <p style={{ fontSize: 13, color: "#6b7472", marginTop: 16 }}>授業の終了後は、下のボタンで回答をすべて削除してください（元に戻せません）。</p>
+          <button onClick={clearSurveyAll} style={{ color: "#c43d22", borderColor: "#e8b3a6" }}>
+            {svArm ? "もう一度押すと すべて削除" : "アンケート回答をすべて削除"}
+          </button>
         </details>
       )}
       <div className="seg" role="group" aria-label="表示" style={{ marginTop: 16, display: "inline-flex" }}>
