@@ -244,3 +244,10 @@ body { background: light-dark(#ffffff, #101817); }
   0%, 100% { box-shadow: 0 0 0 1px rgba(39, 90, 88, .15), 0 8px 20px rgba(39, 90, 88, .35), 0 0 0 0 rgba(153, 195, 65, .55); }
   50% { box-shadow: 0 0 0 1px rgba(39, 90, 88, .15), 0 8px 20px rgba(39, 90, 88, .35), 0 0 0 12px rgba(153, 195, 65, 0); }
 }
+
+/* no grey tap flash on phones; our own press feedback instead (keyboard focus ring stays) */
+button, a, label, input, summary { -webkit-tap-highlight-color: transparent; }
+button:focus:not(:focus-visible) { outline: none; }
+.round, .tabs button, .chips button, .good, .btn, button { transition: transform .08s ease; }
+.round:active:not([disabled]), .tabs button:active, .chips button:active:not([disabled]),
+.good:active, .btn:active, .row button:active:not([disabled]) { transform: scale(.95); }
