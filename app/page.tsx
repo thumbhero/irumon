@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FINISHES, type Analysis, type Finish } from "@/lib/prompts";
+import { BLOCKING_RISKS, BLUR_RISKS, FINISHES, RISK_LABELS, type Analysis, type Box, type Finish, type Risk, type RiskType } from "@/lib/prompts";
 
 type Step = "analyze" | "generate" | null;
-type Photo = { dataUrl: string; b64: string };
+type Photo = { dataUrl: string; b64: string; w: number; h: number };
 
 // Characters made so far, shown before the visitor has made their own.
 const EXAMPLES = [
@@ -40,7 +40,85 @@ async function resize(file: File): Promise<Photo> {
   c.height = Math.round(bmp.height * k);
   c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
   const dataUrl = c.toDataURL("image/jpeg", 0.88);
-  return { dataUrl, b64: dataUrl.split(",")[1] };
+  return { dataUrl, b64: dataUrl.split(",")[1], w: c.width, h: c.height };
+}
+
+type GalleryCrop = {
+  dataUrl: string;
+  inside: Risk[];       // risks that remain inside the published crop
+  blurred: RiskType[];  // pixelated automatically
+  warnings: RiskType[]; // inside and not pixelated
+  excluded: RiskType[]; // cut away by the crop
+};
+
+const overlap = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+// The public gallery only gets the area around the face-like object (20% margin, 3:4), so passers-by,
+// plates, addresses and the like in the background are cut away. Anything sensitive left inside is
+// pixelated before upload. A logo printed on the object itself is left as is (only flagged), since
+// hiding it would hide the face.
+async function cropForGallery(p: Photo, a: Analysis): Promise<GalleryCrop> {
+  const box = a.faceBox;
+  const img = await loadImage(p.dataUrl);
+  const W = img.width, H = img.height, R = 3 / 4;
+  let x: number, y: number, w: number, h: number;
+  if (box) {
+    w = box.w * W * 1.4; h = box.h * H * 1.4;
+    const cx = (box.x + box.w / 2) * W, cy = (box.y + box.h / 2) * H;
+    if (w / h > R) h = w / R; else w = h * R;
+    x = cx - w / 2; y = cy - h / 2;
+  } else {
+    h = H * 0.7; w = h * R;
+    if (w > W * 0.9) { w = W * 0.9; h = w / R; }
+    x = (W - w) / 2; y = (H - h) / 2;
+  }
+  if (w > W) { w = W; h = w / R; }
+  if (h > H) { h = H; w = h * R; }
+  x = Math.min(Math.max(0, x), W - w);
+  y = Math.min(Math.max(0, y), H - h);
+  const cr: Box = { x: x / W, y: y / H, w: w / W, h: h / H };
+
+  const out = Math.min(900, Math.round(w));
+  const c = document.createElement("canvas");
+  c.width = out;
+  c.height = Math.round(out / R);
+  const g = c.getContext("2d")!;
+  g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
+
+  const inside: Risk[] = [], blurred: RiskType[] = [], warnings: RiskType[] = [], excluded: RiskType[] = [];
+  for (const r of a.risks) {
+    const isIn = r.box ? overlap(r.box, cr) > 0 : r.inFaceBox;
+    if (!isIn) { excluded.push(r.type); continue; }
+    inside.push({ ...r, inFaceBox: true });
+    const onObject = r.type === "logo" && r.box && box && overlap(r.box, box) / (r.box.w * r.box.h) > 0.3;
+    if (r.box && BLUR_RISKS.includes(r.type) && !onObject) {
+      // region in crop pixels, padded 15%
+      const pw = r.box.w * 0.15, ph = r.box.h * 0.15;
+      const rx = Math.max(cr.x, r.box.x - pw), ry = Math.max(cr.y, r.box.y - ph);
+      const rx2 = Math.min(cr.x + cr.w, r.box.x + r.box.w + pw), ry2 = Math.min(cr.y + cr.h, r.box.y + r.box.h + ph);
+      const sx = ((rx - cr.x) / cr.w) * c.width, sy = ((ry - cr.y) / cr.h) * c.height;
+      const sw = ((rx2 - rx) / cr.w) * c.width, sh = ((ry2 - ry) / cr.h) * c.height;
+      if (sw > 2 && sh > 2) {
+        const tile = Math.max(10, Math.round(Math.max(sw, sh) / 10));
+        const t = document.createElement("canvas");
+        t.width = Math.max(1, Math.round(sw / tile));
+        t.height = Math.max(1, Math.round(sh / tile));
+        t.getContext("2d")!.drawImage(c, sx, sy, sw, sh, 0, 0, t.width, t.height);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(t, 0, 0, t.width, t.height, sx, sy, sw, sh);
+        g.imageSmoothingEnabled = true;
+        blurred.push(r.type);
+        continue;
+      }
+    }
+    if (!BLOCKING_RISKS.includes(r.type)) warnings.push(r.type);
+  }
+  const uniq = <T,>(v: T[]) => [...new Set(v)];
+  return {
+    dataUrl: c.toDataURL("image/jpeg", 0.88),
+    inside, blurred: uniq(blurred), warnings: uniq(warnings), excluded: uniq(excluded),
+  };
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -126,6 +204,7 @@ export default function Page() {
   const [consent, setConsent] = useState(false);
   const [posted, setPosted] = useState<"idle" | "sending" | "done">("idle");
   const [postError, setPostError] = useState("");
+  const [crop, setCrop] = useState<GalleryCrop | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -211,13 +290,22 @@ export default function Page() {
     }
   }
 
+  useEffect(() => {
+    setCrop(null);
+    if (photo && analysis && result) cropForGallery(photo, analysis).then(setCrop).catch(() => setCrop(null));
+  }, [photo, analysis, result]);
+
+  const blocked = !!crop?.inside.some((r) => BLOCKING_RISKS.includes(r.type));
+  const warnings = crop?.warnings || [];
+
   async function postToGallery() {
-    if (!photo || !result || !analysis || !consent) return;
+    if (!photo || !result || !analysis || !consent || !crop || blocked) return;
     setPosted("sending");
     setPostError("");
     try {
       await call("/api/submit", {
-        photo: photo.b64, toy: await toJpegB64(result), consent: true,
+        photo: crop.dataUrl.split(",")[1], toy: await toJpegB64(result), consent: true,
+        risks: crop.inside, blurred: crop.blurred, excluded: crop.excluded,
         name: analysis.name, object: analysis.object, personality: analysis.personality,
         catchphrase: analysis.catchphrase, finish: FINISHES[finish].label,
       });
@@ -298,13 +386,29 @@ export default function Page() {
               <div className="post">
                 {posted === "done" ? (
                   <p className="post-done">図鑑に送りました！ 確認が終わると「これまでに生まれたいるモン」に載ります。</p>
+                ) : blocked ? (
+                  <p className="post-block">この写真には人の顔や子どもが写っているため、図鑑には載せられません。キャラの保存やシェアはできます。</p>
                 ) : (
                   <>
+                    <p className="post-title">みんなの図鑑に載せる</p>
+                    <div className="post-preview">
+                      {crop ? <img src={crop.dataUrl} alt="図鑑に公開される写真（切り抜き）" /> : <span className="hint">準備中…</span>}
+                      <img src={result} alt="" />
+                    </div>
+                    <p className="hint" style={{ margin: 0 }}>
+                      公開されるのは顔のまわりの切り抜きとキャラだけです。位置情報などのデータは送りません。
+                      {crop && crop.blurred.length > 0 && ` ${crop.blurred.map((t) => RISK_LABELS[t]).join("・")}にモザイクをかけました。`}
+                    </p>
+                    {warnings.length > 0 && (
+                      <p className="post-warn">
+                        ⚠ 切り抜きに {warnings.map((w) => RISK_LABELS[w]).join("・")} が写っているかもしれません。確認してから送ってね。
+                      </p>
+                    )}
                     <label className="post-check">
                       <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                      <span>みんなの図鑑に載せる（元の写真とキャラが公開されます。人の顔・名前・住所などが写っていないか確認してね）</span>
+                      <span>上の2枚を公開してOK。人の顔・名前・住所などが写っていないことを確認しました</span>
                     </label>
-                    <button disabled={!consent || posted === "sending"} onClick={postToGallery}>
+                    <button disabled={!consent || !crop || posted === "sending"} onClick={postToGallery}>
                       {posted === "sending" ? "送信中…" : "図鑑に送る"}
                     </button>
                     {postError && <p className="err" role="alert" style={{ whiteSpace: "pre-line" }}>{postError}</p>}

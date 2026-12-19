@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { RISK_LABELS, type RiskType } from "@/lib/prompts";
 
 type Entry = {
   id: string;
@@ -13,7 +14,12 @@ type Entry = {
   toyUrl: string;
   createdAt: string;
   status: "pending" | "approved";
+  warnings?: string[];
+  blurred?: string[];
+  excluded?: string[];
 };
+
+const label = (t: string) => RISK_LABELS[t as RiskType] || t;
 
 // Owner-only review page: approve or delete gallery submissions.
 export default function Admin() {
@@ -74,6 +80,18 @@ export default function Admin() {
   return (
     <main className="wrap" style={{ paddingTop: 24 }}>
       <h1 style={{ fontSize: 28, margin: "0 0 12px" }}>いるモン 図鑑の管理</h1>
+      <details className="panel" style={{ marginBottom: 16 }}>
+        <summary style={{ fontWeight: 700, cursor: "pointer" }}>公開前チェックリスト</summary>
+        <ul style={{ margin: "10px 0 0", paddingLeft: 20, lineHeight: 1.8 }}>
+          <li>人の顔・子ども（反射や後ろ姿も）が写っていない</li>
+          <li>名前・名札・住所・宛名・ナンバープレートが読めない</li>
+          <li>PCやスマホの画面、書類、QRコードが読めない</li>
+          <li>場所が特定できる景色や看板がない</li>
+          <li>キャラが既存の有名キャラに似ていない／商標がそのまま出ていない</li>
+          <li>不適切・攻撃的な内容がない</li>
+        </ul>
+        <p className="hint">自動チェックは見落とすことがあります。最後は目で確認してください。</p>
+      </details>
       <label className="hint" htmlFor="admin">管理コード（ADMIN_CODE）</label>
       <input id="admin" type="password" value={code} autoComplete="off"
         onChange={(e) => { setCode(e.target.value); try { localStorage.setItem("irumon-admin", e.target.value); } catch {} }} />
@@ -95,6 +113,15 @@ export default function Admin() {
             <p className="hint" style={{ margin: "2px 0 6px" }}>
               もとは{e.object} ・ {e.finish} ・ {new Date(e.createdAt).toLocaleString("ja-JP")}
             </p>
+            {(e.warnings?.length || e.blurred?.length || e.excluded?.length) ? (
+              <div className="warn-tags">
+                {e.warnings?.map((w) => <span key={"w" + w}>⚠ {label(w)}</span>)}
+                {e.blurred?.map((w) => <span key={"b" + w} className="ok">モザイク済み：{label(w)}</span>)}
+                {e.excluded?.map((w) => <span key={"x" + w} className="info">切り抜きで除外：{label(w)}</span>)}
+              </div>
+            ) : (
+              <div className="warn-tags"><span className="ok">自動チェックで問題なし</span></div>
+            )}
             <p style={{ margin: 0 }}>{e.personality}{e.catchphrase && `「${e.catchphrase}」`}</p>
             <div className="row">
               {tab === "pending" && (

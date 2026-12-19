@@ -37,7 +37,38 @@ export type Analysis = {
   faceParts: string;
   concept: string;
   mood: string;
+  faceBox: Box | null; // where the face-like object is, as fractions of the photo
+  risks: Risk[];
 };
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+// Things that should not end up in the public gallery.
+export const RISK_TYPES = [
+  "face", "child", "license_plate", "address", "name", "screen", "document", "qr", "logo", "location", "inappropriate",
+] as const;
+export type RiskType = (typeof RISK_TYPES)[number];
+export type Risk = { type: RiskType; inFaceBox: boolean; box?: Box | null };
+
+export const RISK_LABELS: Record<RiskType, string> = {
+  face: "人の顔",
+  child: "子ども",
+  license_plate: "ナンバープレート",
+  address: "住所・宛名",
+  name: "名前・名札",
+  screen: "画面",
+  document: "書類",
+  qr: "QRコード・バーコード",
+  logo: "商標・ロゴ",
+  location: "場所がわかる景色",
+  inappropriate: "不適切な内容",
+};
+
+// Types that get pixelated automatically when they fall inside the published crop.
+export const BLUR_RISKS: RiskType[] = ["license_plate", "address", "name", "screen", "document", "qr", "logo", "location"];
+
+// A face or a child inside the published crop blocks publishing outright.
+export const BLOCKING_RISKS: RiskType[] = ["face", "child", "inappropriate"];
 
 export const ANALYZE_PROMPT = `You are the character designer of "いるモン", a service that finds faces hidden in everyday objects (pareidolia) and turns them into toy characters.
 
@@ -55,12 +86,16 @@ Return JSON only, no markdown:
   "material": "its material, colors and surface texture in English",
   "faceParts": "which parts act as eyes, mouth, etc., in English, e.g. 'the two round door-open/close buttons are the eyes, the glowing round 1 button is the mouth'",
   "concept": "an English description of a charming toy character born from this object: body shape (you may reshape it freely), proportions, limbs made of the same material, a pose and expression that fit its personality",
-  "mood": "one English word for its expression"
+  "mood": "one English word for its expression",
+  "faceBox": { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 },
+  "risks": [ { "type": "logo", "inFaceBox": true, "box": { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 } } ]
 }
 
 Rules:
 - If the face-like thing is an actual human face, set isHumanFace to true.
 - If nothing looks like a face, set found to false but still fill every field for the most interesting object.
+- faceBox: the tight bounding box of the face-like object only, as fractions of the whole photo (x, y = top-left corner; w, h = size; all between 0 and 1).
+- risks: list everything in the photo that must not appear in a public gallery, using only these types: face (any real human face, including reflections), child (any child or part of one), license_plate, address (addresses, shipping labels, house numbers, mail), name (names, name tags, ID cards), screen (computer/phone/TV screens with content), document (papers with readable text), qr (QR codes or barcodes), logo (brand names, logos, trademarks), location (landmarks, street signs or views that reveal the place), inappropriate (sexual, violent, hateful or otherwise offensive content). For each, set inFaceBox to true if any part of it lies inside faceBox expanded by 20% on every side, and give box: its bounding box as fractions of the whole photo (be generous rather than tight). List each separate item on its own (two plates = two entries). Use an empty list if there is nothing.
 - The character must stay recognizable as this object (identity, material, colors, the parts that form the face), but its shape and layout may be freely reimagined to be as charming as possible.`;
 
 const POSES = [
@@ -112,6 +147,34 @@ export function parseAnalysis(text: string): Analysis {
     faceParts: s(r.faceParts),
     concept: s(r.concept),
     mood: s(r.mood, "happy"),
+    faceBox: parseBox(r.faceBox),
+    risks: parseRisks(r.risks),
   };
+}
+
+const n01 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : NaN);
+
+export function parseBox(v: unknown): Box | null {
+  if (!v || typeof v !== "object") return null;
+  const b = v as Record<string, unknown>;
+  const x = n01(b.x), y = n01(b.y), w = n01(b.w), h = n01(b.h);
+  if ([x, y, w, h].some(Number.isNaN) || w < 0.02 || h < 0.02) return null;
+  return { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) };
+}
+
+export function parseRisks(v: unknown): Risk[] {
+  if (!Array.isArray(v)) return [];
+  const out: Risk[] = [];
+  for (const r of v.slice(0, 20)) {
+    const t = (r as { type?: unknown })?.type;
+    if (typeof t === "string" && (RISK_TYPES as readonly string[]).includes(t)) {
+      out.push({
+        type: t as RiskType,
+        inFaceBox: (r as { inFaceBox?: unknown }).inFaceBox !== false,
+        box: parseBox((r as { box?: unknown }).box),
+      });
+    }
+  }
+  return out;
 }
 

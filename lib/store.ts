@@ -115,6 +115,9 @@ export type Entry = {
   toyUrl: string;
   createdAt: string;
   status: "pending" | "approved";
+  warnings?: string[]; // risk types inside the published crop (not pixelated), for the reviewer
+  blurred?: string[];  // pixelated automatically before upload
+  excluded?: string[]; // seen in the photo but cut away by the crop
 };
 
 const K = (id: string) => `irumon:sub:${id}`;

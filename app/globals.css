@@ -153,3 +153,12 @@ input[type="password"], input[type="text"] {
 /* admin */
 .admin-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 16px 0 48px; }
 @media (min-width: 820px) { .admin-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.post-title { margin: 0; font-weight: 900; }
+.post-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 120px)); gap: 8px; }
+.post-preview img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; display: block; background: #f1eee7; }
+.post-warn { margin: 0; font-size: 14px; font-weight: 700; color: var(--acc); }
+.post-block { margin: 0; font-size: 14px; font-weight: 700; color: var(--mut); }
+.warn-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.warn-tags span { background: #fff1e6; color: #8a3b0c; border: 1px solid #f3c39d; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.warn-tags span.ok { background: #eef7e2; color: #3d6611; border-color: #c6e19c; }
+.warn-tags span.info { background: #eef3f2; color: #355c5a; border-color: #c7d9d7; }
