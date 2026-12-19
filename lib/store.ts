@@ -24,20 +24,55 @@ export function storageEnvNames(): string[] {
     .sort();
 }
 
-export const hasStore = () => cfg() !== null;
+// Some Redis integrations only add a plain connection string (REDIS_URL / KV_URL) instead of a REST URL.
+function tcpUrl(): string | undefined {
+  const u = findEnv(["REDIS_URL", "KV_URL"]);
+  return u && /^rediss?:\/\//.test(u) ? u : undefined;
+}
+
+export const hasStore = () => cfg() !== null || !!tcpUrl();
+
+type TcpClient = { sendCommand: (args: string[]) => Promise<unknown>; isOpen: boolean };
+let tcp: Promise<TcpClient> | null = null;
+
+async function tcpClient(): Promise<TcpClient> {
+  if (!tcp) {
+    tcp = (async () => {
+      const { createClient } = await import("redis");
+      const c = createClient({ url: tcpUrl(), socket: { connectTimeout: 5000, reconnectStrategy: (n: number) => (n > 2 ? false : 200) } });
+      c.on("error", (e: unknown) => console.error("redis", e));
+      await c.connect();
+      return c as unknown as TcpClient;
+    })().catch((e) => {
+      tcp = null;
+      throw e;
+    });
+  }
+  const c = await tcp;
+  if (!c.isOpen) {
+    tcp = null;
+    return tcpClient();
+  }
+  return c;
+}
 
 async function redis(commands: (string | number)[][]): Promise<unknown[]> {
   const c = cfg();
-  if (!c) return [];
-  const res = await fetch(`${c.url}/pipeline`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${c.token}`, "content-type": "application/json" },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`store ${res.status}`);
-  const j = (await res.json()) as { result?: unknown; error?: string }[];
-  return j.map((r) => r.result);
+  if (c) {
+    const res = await fetch(`${c.url}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`store ${res.status}`);
+    const j = (await res.json()) as { result?: unknown; error?: string }[];
+    return j.map((r) => r.result);
+  }
+  if (!tcpUrl()) return [];
+  const client = await tcpClient();
+  // Sent in the same tick, so node-redis pipelines them in order on one connection.
+  return Promise.all(commands.map((cmd) => client.sendCommand(cmd.map(String))));
 }
 
 const COUNTS = "irumon:interest";
@@ -59,9 +94,11 @@ export async function readInterest() {
     ["HGETALL", COUNTS],
     ["LRANGE", LOG, 0, 199],
   ]);
-  const flat = (counts as string[]) || [];
+  // REST returns a flat [field, value, ...] list; the TCP client may return an object or Map.
   const totals: Record<string, number> = {};
-  for (let i = 0; i < flat.length; i += 2) totals[flat[i]] = Number(flat[i + 1]);
+  if (Array.isArray(counts)) for (let i = 0; i < counts.length; i += 2) totals[String(counts[i])] = Number(counts[i + 1]);
+  else if (counts instanceof Map) for (const [k, v] of counts) totals[String(k)] = Number(v);
+  else if (counts && typeof counts === "object") for (const [k, v] of Object.entries(counts)) totals[k] = Number(v);
   return { totals, recent: ((log as string[]) || []).map((l) => JSON.parse(l)) };
 }
 

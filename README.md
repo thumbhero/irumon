@@ -36,7 +36,7 @@ POST /api/generate（app/api/generate/route.ts）
 
 - 生成完成後，若站上已開通圖鑑，角色下方會出現「みんなの図鑑に載せる」勾選框。勾選並按「図鑑に送る」後，原照片和角色圖會存進 Vercel Blob，資料存進 Upstash Redis，狀態是「確認待ち」。
 - 站主打開 `/admin`，輸入 `ADMIN_CODE`，按「承認して公開」後才會出現在首頁的「これまでに生まれたいるモン」。「却下」會一併刪除圖片。
-- 需要：Vercel Blob（`BLOB_READ_WRITE_TOKEN`）、Upstash Redis（`KV_REST_API_URL` / `KV_REST_API_TOKEN`）、`ADMIN_CODE`。少一個，投稿介面就不會出現，網站其他功能照常。
+- 需要：Vercel Blob（`BLOB_READ_WRITE_TOKEN`）、Redis（Upstash 的 `KV_REST_API_URL` / `KV_REST_API_TOKEN`，或一般連線字串 `REDIS_URL`，兩種都支援，也認得有自訂前綴的名稱）、`ADMIN_CODE`。少一個，投稿介面就不會出現，網站其他功能照常。
 - 注意：Blob 的圖片網址是公開的（含隨機字串，不容易猜到），確認待ち的圖片知道網址的人也看得到。
 
 ## 需要準備的 API key
