@@ -28,7 +28,7 @@ POST /api/generate（app/api/generate/route.ts）
 ## 實物商品預覽與需求調查
 
 - **實物商品預覽**：頁面下方顯示ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換カード的**見本照片**，所有人看到的都一樣（不會每個使用者都生成）。
-  - 見本照片在 `/admin` 的「生活シーン」區按「作る」生成：用 Gemini 與 `public/examples/` 的兩隻範例角色，各生成一張寫實生活照（筆電、書桌、客廳沙發、親子手作、咖啡廳），存進 Blob，網址記在 Redis 的 `irumon:scenes`。一張約 6 日圓，只需做一次；不滿意可以「作り直す」。
+  - 見本照片是用 Gemini 與 `public/examples/` 的兩隻範例角色一次性生成的寫實生活照（筆電、書桌、客廳沙發、親子手作、咖啡廳），存在 Blob，網址記在 Redis 的 `irumon:scenes`，由 `/api/scenes` 唯讀提供。
   - 還沒生成的商品會顯示插畫版場景（`components/Scenes.tsx`）。
   - 場景的提示詞在 `lib/scenes.ts`。
 - **需求調查**（`/api/interest`）：使用者可以選想要的實體商品（ステッカー、アクリルスタンド、ぬいぐるみ、手づくりキット、交換），email 可填可不填。
